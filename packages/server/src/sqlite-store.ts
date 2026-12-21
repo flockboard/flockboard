@@ -25,11 +25,20 @@ CREATE TABLE IF NOT EXISTS events (
     ts INTEGER NOT NULL,
     kind TEXT NOT NULL,
     slot INTEGER,
-    size INTEGER
+    size INTEGER,
+    value TEXT
 );
 CREATE INDEX IF NOT EXISTS events_run ON events (run_id, id);
 `;
 
+export interface RunSummary {
+    id: string;
+    objective: string;
+    created_at: number;
+    slot_count: number;
+    done_count: number;
+    last_ts: number;
+}
 interface RunRow {
     id: string;
     objective: string;
@@ -50,6 +59,7 @@ interface EventRow {
     kind: BoardEvent["kind"];
     slot: number | null;
     size: number | null;
+    value: string | null;
 }
 
 export class SqliteStore implements Store {
@@ -60,6 +70,8 @@ export class SqliteStore implements Store {
         this.db = new DatabaseSync(file);
         this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
         this.db.exec(SCHEMA);
+        const cols = this.db.prepare("PRAGMA table_info(events)").all() as { name: string }[];
+        if (!cols.some((c) => c.name === "value")) this.db.exec("ALTER TABLE events ADD COLUMN value TEXT");
     }
 
     public close(): void {
@@ -114,15 +126,26 @@ export class SqliteStore implements Store {
 
     public logEvent(e: Omit<BoardEvent, "id">): void {
         this.db
-            .prepare("INSERT INTO events (run_id, ts, kind, slot, size) VALUES (?, ?, ?, ?, ?)")
-            .run(e.runId, e.ts, e.kind, e.slot, e.size);
+            .prepare("INSERT INTO events (run_id, ts, kind, slot, size, value) VALUES (?, ?, ?, ?, ?, ?)")
+            .run(e.runId, e.ts, e.kind, e.slot, e.size, e.value);
     }
 
     public events(runId: string, afterId = 0): BoardEvent[] {
         const rows = this.db
             .prepare("SELECT * FROM events WHERE run_id = ? AND id > ? ORDER BY id")
             .all(runId, afterId) as unknown as EventRow[];
-        return rows.map((r) => ({ id: r.id, runId: r.run_id, ts: r.ts, kind: r.kind, slot: r.slot, size: r.size }));
+        return rows.map((r) => ({ id: r.id, runId: r.run_id, ts: r.ts, kind: r.kind, slot: r.slot, size: r.size, value: r.value }));
+    }
+
+    public listRuns(limit = 50): RunSummary[] {
+        return this.db
+            .prepare(
+                `SELECT r.id, r.objective, r.created_at, json_array_length(r.slot_names) AS slot_count,
+                    (SELECT count(*) FROM slots s WHERE s.run_id = r.id AND s.done = 1) AS done_count,
+                    COALESCE((SELECT max(ts) FROM events e WHERE e.run_id = r.id), r.created_at) AS last_ts
+                 FROM runs r ORDER BY r.created_at DESC LIMIT ?`,
+            )
+            .all(limit) as unknown as RunSummary[];
     }
 
     public prune(olderThan: number): void {

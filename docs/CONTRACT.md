@@ -70,8 +70,8 @@ Implementation: poll the store every 250 ms, so it works across processes sharin
 export type SlotStatus = "empty" | "working" | "done";
 export interface Run { id: string; objective: string; slotNames: string[]; tokens: string[]; createdAt: number; }
 export interface Slot { slot: number; name: string; status: SlotStatus; value: string | null; updatedAt: number | null; }
-export type EventKind = "start" | "write" | "read" | "wait" | "reject";
-export interface BoardEvent { id: number; runId: string; ts: number; kind: EventKind; slot: number | null; size: number | null; }
+export type EventKind = "start" | "write" | "read" | "wait" | "wake" | "timeout" | "reject";
+export interface BoardEvent { id: number; runId: string; ts: number; kind: EventKind; slot: number | null; size: number | null; value: string | null; }
 
 export interface Store {
   createRun(run: Run): void;
@@ -87,7 +87,7 @@ export interface Store {
 
 Two implementations: `MemoryStore` and `SqliteStore` (`node:sqlite`, WAL mode, no native deps).
 
-SQLite tables: `runs(id PK, objective, slot_names JSON, tokens JSON, created_at)`, `slots(run_id, slot, value, done, updated_at, PK(run_id, slot))`, `events(id INTEGER PK AUTOINCREMENT, run_id, ts, kind, slot, size)`. The viewer reads `events` and `slots` directly.
+SQLite tables: `runs(id PK, objective, slot_names JSON, tokens JSON, created_at)`, `slots(run_id, slot, value, done, updated_at, PK(run_id, slot))`, `events(id INTEGER PK AUTOINCREMENT, run_id, ts, kind, slot, size, value)`. The viewer reads `events` and `slots` directly.
 
 ## Config (env)
 
@@ -97,6 +97,21 @@ SQLite tables: `runs(id PK, objective, slot_names JSON, tokens JSON, created_at)
 | `FLOCKBOARD_DB` | `~/.flockboard/board.db` | SQLite file path |
 | `FLOCKBOARD_TTL_HOURS` | `24` | Runs older than this are pruned on each `board_start` |
 
+## Events
+
+- `start`: run created. `write`: slot written; `size` = chars, `value` = the full value written (this is what makes replay possible). `read`: slot read. `reject`: write with a wrong token.
+- `wait`: a `board_wait` call started on `slot`. It ends with exactly one `wake` (condition met) or `timeout`, on the same slot, with `size` = milliseconds waited.
+- `value` is null for every kind except `write`. Existing databases get the column added on open (`ALTER TABLE events ADD COLUMN value TEXT`).
+
 ## CLI
 
-`npx flockboard` starts the MCP server on stdio. `npx flockboard view` is reserved for the viewer (prints "coming soon" for now).
+`npx flockboard` starts the MCP server on stdio.
+
+`npx flockboard view [--port 4545] [--no-open]` starts the viewer: a local HTTP server bound to `127.0.0.1` only, reading the SQLite file from `FLOCKBOARD_DB`. It prints the URL and opens the browser unless `--no-open`. If the port is taken it tries the next 10 ports. `FLOCKBOARD_STORE=memory` makes `view` exit with an error (nothing to view).
+
+## Viewer HTTP API (read-only, never returns tokens)
+
+- `GET /` → the viewer page (`packages/server/viewer/index.html`, shipped in the npm package).
+- `GET /api/runs` → newest first, max 50: `[{ id, objective, created_at, slot_count, done_count, last_ts }]`. `slot_count` includes slot 0.
+- `GET /api/runs/:id` → `{ id, objective, created_at, now, slots: [{ slot, name, status, size, value, updated_at }], events: [{ id, ts, kind, slot, size, value }] }`, events in id order. `now` is the server clock (epoch ms) for computing ages. 404 `{ error }` for an unknown run.
+- The page polls `GET /api/runs/:id` every second while the run has activity in the last 10 minutes, and `GET /api/runs` every 5 seconds.

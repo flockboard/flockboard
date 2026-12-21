@@ -38,8 +38,15 @@ export function age(ms: number, now: number): string {
     return `${Math.floor(s / 86400)}d ago`;
 }
 
-function log(b: Board, runId: string, kind: EventKind, slot: number | null, size: number | null): void {
-    b.store.logEvent({ runId, ts: Date.now(), kind, slot, size });
+function log(
+    b: Board,
+    runId: string,
+    kind: EventKind,
+    slot: number | null,
+    size: number | null,
+    value: string | null = null,
+): void {
+    b.store.logEvent({ runId, ts: Date.now(), kind, slot, size, value });
 }
 
 function liveRun(b: Board, id: string): Run | undefined {
@@ -105,7 +112,7 @@ export function write(b: Board, id: string, slot: number, value: string, tok: st
     if (value.length > MAX_VALUE) return fail(`Value too long: ${value.length} chars, max ${MAX_VALUE}.`);
 
     b.store.writeSlot(id, slot, value, done, Date.now());
-    log(b, id, "write", slot, value.length);
+    log(b, id, "write", slot, value.length, value);
     const status = done ? "done" : "working";
     return {
         text: `Saved slot ${slot} (${s.name}): ${value.length} chars, status ${status}.`,
@@ -160,10 +167,12 @@ export async function wait(
     if (!Number.isInteger(timeoutS) || timeoutS < 1 || timeoutS > 120) return fail("timeout_s must be 1..120.");
     log(b, id, "wait", slot, null);
 
-    const deadline = Date.now() + timeoutS * 1000;
+    const started = Date.now();
+    const deadline = started + timeoutS * 1000;
     let s = first.slot;
     for (;;) {
         if (until === "done" ? s.status === "done" : s.status !== "empty") {
+            log(b, id, "wake", slot, Date.now() - started);
             const r = readResult(s, Date.now());
             return { ...r, data: { ...r.data, timed_out: false } };
         }
@@ -174,6 +183,7 @@ export async function wait(
         if (!next) return fail(`Unknown or expired run: ${id}.`);
         s = next;
     }
+    log(b, id, "timeout", slot, Date.now() - started);
     const r = readResult(s, Date.now());
     return {
         text: `Slot ${slot} (${s.name}) is still ${s.status} after ${timeoutS}s. Continue your own work and check again later.`,

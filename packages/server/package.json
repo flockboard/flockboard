@@ -8,7 +8,8 @@
     "flockboard": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "viewer"
   ],
   "engines": {
     "node": ">=22.5"

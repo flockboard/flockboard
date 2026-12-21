@@ -13,7 +13,7 @@ export interface Slot {
     value: string | null;
     updatedAt: number | null;
 }
-export type EventKind = "start" | "write" | "read" | "wait" | "reject";
+export type EventKind = "start" | "write" | "read" | "wait" | "wake" | "timeout" | "reject";
 export interface BoardEvent {
     id: number;
     runId: string;
@@ -21,6 +21,7 @@ export interface BoardEvent {
     kind: EventKind;
     slot: number | null;
     size: number | null;
+    value: string | null;
 }
 
 export interface Store {

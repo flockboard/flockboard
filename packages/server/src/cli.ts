@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { homedir } from "node:os";
+import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createServer } from "./server.js";
 import { MemoryStore, type Store } from "./store.js";
@@ -10,17 +12,44 @@ process.on("warning", (w) => {
     if (w.name !== "ExperimentalWarning") console.error(w);
 });
 
+const dbPath = (): string => process.env.FLOCKBOARD_DB || join(homedir(), ".flockboard", "board.db");
+
 async function openStore(): Promise<Store> {
     if (process.env.FLOCKBOARD_STORE === "memory") return new MemoryStore();
     const { SqliteStore } = await import("./sqlite-store.js");
-    return new SqliteStore(process.env.FLOCKBOARD_DB || join(homedir(), ".flockboard", "board.db"));
+    return new SqliteStore(dbPath());
+}
+
+async function view(args: string[]): Promise<void> {
+    const { values } = parseArgs({
+        args,
+        options: { port: { type: "string", default: "4545" }, "no-open": { type: "boolean", default: false } },
+    });
+    const port = Number(values.port);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`Invalid --port: ${values.port}`);
+    if (process.env.FLOCKBOARD_STORE === "memory") {
+        console.error("flockboard view: FLOCKBOARD_STORE=memory has nothing to view. Use the sqlite store.");
+        process.exit(1);
+    }
+    const { SqliteStore } = await import("./sqlite-store.js");
+    const { createViewServer, listen } = await import("./view.js");
+    const bound = await listen(createViewServer(new SqliteStore(dbPath())), port);
+    const url = `http://127.0.0.1:${bound}/`;
+    console.log(`Flockboard viewer: ${url}`);
+    if (values["no-open"]) return;
+    const [cmd, cmdArgs] =
+        process.platform === "darwin"
+            ? ["open", [url]]
+            : process.platform === "win32"
+              ? ["cmd", ["/c", "start", "", url]]
+              : ["xdg-open", [url]];
+    const child = spawn(cmd, cmdArgs, { detached: true, stdio: "ignore" });
+    child.on("error", () => console.log(`Open ${url} in your browser.`));
+    child.unref();
 }
 
 async function main(): Promise<void> {
-    if (process.argv[2] === "view") {
-        console.log("flockboard view: coming soon");
-        return;
-    }
+    if (process.argv[2] === "view") return view(process.argv.slice(3));
     const ttl = Number(process.env.FLOCKBOARD_TTL_HOURS || 24);
     const server = createServer(await openStore(), ttl > 0 ? ttl : 24);
     await server.connect(new StdioServerTransport());

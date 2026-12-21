@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import * as board from "../src/board.js";
 import { SqliteStore } from "../src/sqlite-store.js";
@@ -79,6 +80,12 @@ describe.each(stores)("%s", (_name, make) => {
         const r = await board.wait(b, runId, 2, "written", 5);
         expect(r.isError).toBeUndefined();
         expect(r.text).toContain("green");
+        const evs = b.store.events(runId);
+        expect(evs.map((e) => e.kind)).toEqual(["start", "wait", "write", "wake"]);
+        expect(evs[2]).toMatchObject({ slot: 2, size: 5, value: "green" });
+        expect(evs[3].slot).toBe(2);
+        expect(evs[3].size).toBeGreaterThanOrEqual(250);
+        expect(evs[3].value).toBeNull();
     });
 
     it("wait timeout is not an error", async () => {
@@ -87,6 +94,9 @@ describe.each(stores)("%s", (_name, make) => {
         const r = await board.wait(b, runId, 2, "done", 1);
         expect(r.isError).toBeUndefined();
         expect(r.text).toBe("Slot 2 (tests) is still working after 1s. Continue your own work and check again later.");
+        const evs = b.store.events(runId);
+        expect(evs.slice(-2).map((e) => e.kind)).toEqual(["wait", "timeout"]);
+        expect(evs.at(-1)?.size).toBeGreaterThanOrEqual(1000);
     });
 
     it("prune removes old runs", () => {
@@ -95,6 +105,22 @@ describe.each(stores)("%s", (_name, make) => {
         expect(b.store.getRun(runId)).toBeUndefined();
         expect(b.store.events(runId)).toHaveLength(0);
         expect(board.read(b, runId, 0).isError).toBe(true);
+    });
+});
+
+describe("SqliteStore migration", () => {
+    it("adds the events.value column to an old database without losing rows", () => {
+        const file = join(dir, "old.db");
+        const old = new DatabaseSync(file);
+        old.exec(`CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, ts INTEGER NOT NULL,
+            kind TEXT NOT NULL, slot INTEGER, size INTEGER);
+            INSERT INTO events (run_id, ts, kind, slot, size) VALUES ('r_old', 1, 'write', 1, 3);`);
+        old.close();
+        const store = new SqliteStore(file);
+        store.logEvent({ runId: "r_old", ts: 2, kind: "write", slot: 1, size: 3, value: "new" });
+        expect(store.events("r_old").map((e) => e.value)).toEqual([null, "new"]);
+        store.close();
+        new SqliteStore(file).close(); // reopening does not migrate twice
     });
 });
 
@@ -107,6 +133,6 @@ describe("SqliteStore across instances", () => {
         setTimeout(() => board.write(a, data.run_id, 1, "12", data.slots[1].token), 300);
         const r = await board.wait(b, data.run_id, 1, "written", 5);
         expect(r.text).toContain("12");
-        expect(b.store.events(data.run_id).map((e) => e.kind)).toEqual(["start", "wait", "write"]);
+        expect(b.store.events(data.run_id).map((e) => e.kind)).toEqual(["start", "wait", "write", "wake"]);
     });
 });
