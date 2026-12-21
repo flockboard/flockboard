@@ -1,0 +1,18 @@
+{
+  "id": "pr-review",
+  "title": "PR review squad",
+  "audience": "devs",
+  "agents": 4,
+  "prompt": "Review the pull request in this folder: PR.md describes it, PR.diff is the change, base/ is the code before the change. Review it as four reviewers, one per area: security, performance, tests, api-compat.\n\nWrite REVIEW.md in the current directory with one section per area. Each finding is one top-level bullet that starts with `path:line` (line numbers in the file after the PR is applied) followed by the problem and the suggested fix. Report each problem once: if an issue belongs to several areas, list it under the most relevant one only.",
+  "baseline_suffix": "Use {agents} parallel subagents via the Task tool, spawned in one message.",
+  "flock_suffix": "Use the flock protocol (flockboard MCP tools) with {agents} agents, spawned in one message.",
+  "output_file": "REVIEW.md",
+  "rubric": [
+    "Finds the real, high-impact problems in the diff (security holes, breaking API changes, performance traps, weakened tests)",
+    "Each finding cites an accurate path:line in the post-PR files",
+    "No duplicated findings across sections",
+    "Suggested fixes are concrete and correct",
+    "Few or no false positives or vague, non-actionable comments"
+  ],
+  "budget_usd": 3
+}

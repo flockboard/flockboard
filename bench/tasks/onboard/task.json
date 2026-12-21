@@ -1,0 +1,18 @@
+{
+  "id": "onboard",
+  "title": "Onboard a repo",
+  "audience": "devs, newcomers",
+  "agents": 4,
+  "prompt": "This folder is a repository a new engineer joins tomorrow. Write ONBOARDING.md in the current directory: everything they need to be productive on day one. Split the work across four agents, one per section: architecture (components, how they talk), data-model (entities and relations), build-and-test (how to install, run and test, exact commands), gotchas (anything surprising or misleading).\n\nVerify claims against the code: run commands where useful, and where the README or comments disagree with the code, say so and give the correct version. Keep it under 900 words.",
+  "baseline_suffix": "Use {agents} parallel subagents via the Task tool, spawned in one message.",
+  "flock_suffix": "Use the flock protocol (flockboard MCP tools) with {agents} agents, spawned in one message.",
+  "output_file": "ONBOARDING.md",
+  "rubric": [
+    "Commands are correct and verified (a newcomer could copy-paste them and get passing tests)",
+    "Architecture: all running components and how they interact are described accurately",
+    "Data model: entities and relations match the schema and migrations",
+    "Misleading README statements and comments are caught and corrected",
+    "Sections are consistent with each other and not repetitive; concise and well organised"
+  ],
+  "budget_usd": 3
+}

@@ -1,0 +1,17 @@
+{
+  "id": "glossary-translate",
+  "title": "Translate into 4 languages, one glossary",
+  "audience": "editors",
+  "agents": 5,
+  "prompt": "Translate ANNOUNCEMENT.md (a product announcement) into German, French, Spanish and Brazilian Portuguese. Split the work across five agents: one builds a terminology glossary for the tricky terms (product and feature names, CLI commands, recurring technical terms, false friends) and the other four each translate into one language, following the glossary.\n\nTerminology must be consistent within each translation and the same decisions must apply across languages; product names, feature names and CLI commands stay exactly as in the source. Keep the Markdown structure.\n\nWrite these files: out/GLOSSARY.md (source term, rendering per language, and a one-line rationale for each term), out/de.md, out/fr.md, out/es.md, out/pt.md.",
+  "baseline_suffix": "Use {agents} parallel subagents via the Task tool, spawned in one message.",
+  "flock_suffix": "Use the flock protocol (flockboard MCP tools) with {agents} agents, spawned in one message.",
+  "rubric": [
+    "Each translation is accurate, fluent and natural for its language, with no omitted or added content",
+    "Recurring terms are rendered the same way every time within each translation",
+    "Product names, feature names and CLI commands are left untranslated everywhere",
+    "False friends and idioms (e.g. `eventually`, `on-call`) are rendered correctly",
+    "The glossary exists, matches what the translations actually use, and justifies its choices"
+  ],
+  "budget_usd": 4
+}

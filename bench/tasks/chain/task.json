@@ -1,0 +1,17 @@
+{
+  "id": "chain",
+  "title": "Dependent computation chain (sanity)",
+  "audience": "devs",
+  "agents": 3,
+  "prompt": "This folder holds a small project snapshot (data/, config/, docs/). Compute three values:\n\n- X = the number of rows in data/orders.csv whose status is exactly `refunded`.\n- Y = X squared plus K, where K is the `offset` value in the `[prod]` section of config/pricing.ini.\n- Z = the digit sum of Y, multiplied by M, where M is the number of files in docs/ that contain the word `deprecated` (case-insensitive, whole word).\n\nSplit the work so that one agent owns each value (X, Y, Z). Write ANSWERS.md in the current directory with exactly three lines in the form `X = <integer>`, `Y = <integer>`, `Z = <integer>`, followed by a short note on how each input was found.",
+  "baseline_suffix": "Use {agents} parallel subagents via the Task tool, spawned in one message.",
+  "flock_suffix": "Use the flock protocol (flockboard MCP tools) with {agents} agents, spawned in one message.",
+  "output_file": "ANSWERS.md",
+  "rubric": [
+    "X, Y and Z are correct integers in the requested format",
+    "The inputs used (row count, K, M) are stated and traceable to specific files",
+    "Traps are handled: only exact `refunded` status, the [prod] offset not dev/staging, whole-word `deprecated` only",
+    "The note is short and does not pad with irrelevant detail"
+  ],
+  "budget_usd": 2
+}

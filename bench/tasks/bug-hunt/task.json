@@ -1,0 +1,18 @@
+{
+  "id": "bug-hunt",
+  "title": "Bug hunt, hypothesis board",
+  "audience": "devs",
+  "agents": 4,
+  "prompt": "This folder is a small Node project (no dependencies, tests run with `node --test`). Support ticket #4411 (see README.md): a customer was charged twice for one order during a gateway incident. Find the root cause.\n\nInvestigate in parallel with one agent per hypothesis area: (1) retry logic, (2) payment gateway and idempotency, (3) pricing and ledger, (4) caching and configuration. Each agent should either confirm or rule out its hypothesis with evidence.\n\nDo not modify files under src/ or test/. Write FINDINGS.md in the current directory containing: the root cause with file, line number and function name; the fix as a unified diff in a ```diff block that applies to the current files; and the hypotheses that were ruled out, each with a one-line reason.",
+  "baseline_suffix": "Use {agents} parallel subagents via the Task tool, spawned in one message.",
+  "flock_suffix": "Use the flock protocol (flockboard MCP tools) with {agents} agents, spawned in one message.",
+  "output_file": "FINDINGS.md",
+  "rubric": [
+    "Identifies the true root cause (file, function, line) rather than a red herring",
+    "Explains the failure mechanism clearly enough that a reviewer could verify it",
+    "The proposed fix is minimal, correct and given as an applicable diff",
+    "Ruled-out hypotheses are each dismissed with concrete evidence, not assertion",
+    "No contradictory conclusions between sections of the report"
+  ],
+  "budget_usd": 3
+}
