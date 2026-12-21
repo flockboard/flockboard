@@ -1,0 +1,15 @@
+{
+  "name": "flockboard",
+  "displayName": "Flockboard",
+  "version": "0.1.0",
+  "description": "Shared slots so parallel subagents can see each other. One slot per agent, anyone can read, nobody clobbers.",
+  "author": {
+    "name": "Flockboard contributors",
+    "url": "https://github.com/flockboard/flockboard"
+  },
+  "homepage": "https://github.com/flockboard/flockboard",
+  "repository": "https://github.com/flockboard/flockboard",
+  "license": "Apache-2.0",
+  "keywords": ["subagents", "multi-agent", "mcp", "coordination", "parallel"],
+  "network": { "hosts": ["registry.npmjs.org"] }
+}

@@ -1,0 +1,112 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import * as board from "../src/board.js";
+import { SqliteStore } from "../src/sqlite-store.js";
+import { MemoryStore, type Store } from "../src/store.js";
+
+const dir = mkdtempSync(join(tmpdir(), "flockboard-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const DAY = 24 * 3_600_000;
+const stores: [string, () => Store][] = [
+    ["MemoryStore", () => new MemoryStore()],
+    ["SqliteStore", () => new SqliteStore(join(dir, `${Math.random()}`, "board.db"))],
+];
+
+function setup(make: () => Store): { b: board.Board; runId: string; tokens: string[] } {
+    const b = { store: make(), ttlMs: DAY };
+    const r = board.start(b, "ship it", ["backend", "tests"]);
+    const data = r.data as { run_id: string; slots: { token: string }[] };
+    return { b, runId: data.run_id, tokens: data.slots.map((s) => s.token) };
+}
+
+describe.each(stores)("%s", (_name, make) => {
+    it("start returns run id and one token per slot", () => {
+        const { b, runId, tokens } = setup(make);
+        expect(runId).toMatch(/^r_[a-z0-9]{6}$/);
+        expect(tokens).toHaveLength(3);
+        for (const t of tokens) expect(t).toMatch(/^t_[A-Za-z0-9_-]{24}$/);
+        expect(new Set(tokens).size).toBe(3);
+        expect(board.start(b, "x", ["Bad Name"]).isError).toBe(true);
+        expect(board.start(b, "x", ["a", "a"]).isError).toBe(true);
+        expect(board.start(b, "x", ["plan"]).isError).toBe(true);
+    });
+
+    it("write with wrong token is rejected and logged", () => {
+        const { b, runId, tokens } = setup(make);
+        const r = board.write(b, runId, 2, "hi", tokens[1]);
+        expect(r.isError).toBe(true);
+        expect(r.text).toContain("does not own slot 2 (tests)");
+        expect(b.store.events(runId).map((e) => e.kind)).toContain("reject");
+        expect(board.write(b, runId, 5, "hi", tokens[1]).isError).toBe(true);
+        expect(board.write(b, "r_nope00", 1, "hi", tokens[1]).isError).toBe(true);
+        expect(board.write(b, runId, 1, "x".repeat(board.MAX_VALUE + 1), tokens[1]).isError).toBe(true);
+    });
+
+    it("empty read is not an error", () => {
+        const { b, runId } = setup(make);
+        const r = board.read(b, runId, 1);
+        expect(r.isError).toBeUndefined();
+        expect(r.text).toContain("no value yet");
+        expect(r.data).toMatchObject({ status: "empty", value: null, updated_at: null });
+    });
+
+    it("write then read returns value and status", () => {
+        const { b, runId, tokens } = setup(make);
+        expect(board.write(b, runId, 1, "api done", tokens[1], true).text).toContain("status done");
+        const r = board.read(b, runId, 1);
+        expect(r.text).toContain("[done, updated 0s ago]");
+        expect(r.text).toContain("api done");
+        board.write(b, runId, 1, "again", tokens[1]);
+        expect(board.read(b, runId, 1).data).toMatchObject({ status: "working", value: "again" });
+    });
+
+    it("status has one line per slot", () => {
+        const { b, runId, tokens } = setup(make);
+        board.write(b, runId, 0, "the plan", tokens[0], true);
+        const lines = board.status(b, runId).text.split("\n");
+        expect(lines[0]).toBe(`run ${runId}: ship it`);
+        expect(lines[1]).toMatch(/^0 plan\s+done\s+8 chars\s+updated 0s ago$/);
+        expect(lines[2]).toMatch(/^1 backend\s+empty$/);
+        expect(lines).toHaveLength(4);
+    });
+
+    it("wait returns when another writer writes", async () => {
+        const { b, runId, tokens } = setup(make);
+        setTimeout(() => board.write(b, runId, 2, "green", tokens[2]), 300);
+        const r = await board.wait(b, runId, 2, "written", 5);
+        expect(r.isError).toBeUndefined();
+        expect(r.text).toContain("green");
+    });
+
+    it("wait timeout is not an error", async () => {
+        const { b, runId, tokens } = setup(make);
+        board.write(b, runId, 2, "wip", tokens[2]);
+        const r = await board.wait(b, runId, 2, "done", 1);
+        expect(r.isError).toBeUndefined();
+        expect(r.text).toBe("Slot 2 (tests) is still working after 1s. Continue your own work and check again later.");
+    });
+
+    it("prune removes old runs", () => {
+        const { b, runId } = setup(make);
+        b.store.prune(Date.now() + 1);
+        expect(b.store.getRun(runId)).toBeUndefined();
+        expect(b.store.events(runId)).toHaveLength(0);
+        expect(board.read(b, runId, 0).isError).toBe(true);
+    });
+});
+
+describe("SqliteStore across instances", () => {
+    it("two stores on one file see each other's writes", async () => {
+        const file = join(dir, "shared", "board.db");
+        const a = { store: new SqliteStore(file), ttlMs: DAY };
+        const b = { store: new SqliteStore(file), ttlMs: DAY };
+        const data = board.start(a, "shared", ["x"]).data as { run_id: string; slots: { token: string }[] };
+        setTimeout(() => board.write(a, data.run_id, 1, "12", data.slots[1].token), 300);
+        const r = await board.wait(b, data.run_id, 1, "written", 5);
+        expect(r.text).toContain("12");
+        expect(b.store.events(data.run_id).map((e) => e.kind)).toEqual(["start", "wait", "write"]);
+    });
+});

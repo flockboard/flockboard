@@ -1,0 +1,15 @@
+{
+  "name": "flockboard",
+  "description": "Flockboard: shared slots so parallel AI subagents can see each other.",
+  "owner": {
+    "name": "Flockboard contributors",
+    "url": "https://github.com/flockboard/flockboard"
+  },
+  "plugins": [
+    {
+      "name": "flockboard",
+      "source": "./plugin",
+      "description": "The /flock command, the flock protocol skill, and the Flockboard MCP server (board_start, board_write, board_read, board_status, board_wait)."
+    }
+  ]
+}

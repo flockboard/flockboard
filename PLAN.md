@@ -57,7 +57,7 @@ Design rules:
 - Runs expire (TTL) so old runs never leak into new ones.
 - Transport: stdio first; Streamable HTTP so many clients can share one server.
 
-### 4.2 Protocol skill (`plugin/skills/flock/SKILL.md`)
+### 4.2 Protocol skill (`plugin/skills/flock-protocol/SKILL.md`)
 
 1. **Plan:** split the task into 2–6 parts, give each a persona with an explicit "ignore" list, assign slots, put hard dependencies into waves, write the plan to slot 0.
 2. **Spawn:** all agents of a wave in one message, so they run in parallel.
@@ -85,7 +85,7 @@ flockboard/
   plugin/
     .claude-plugin/plugin.json
     .mcp.json
-    skills/flock/SKILL.md
+    skills/flock-protocol/SKILL.md
     commands/flock.md
   prompts/AGENTS.md  protocol for non-skill clients
   examples/          math chain, repo onboarding, bug hunt

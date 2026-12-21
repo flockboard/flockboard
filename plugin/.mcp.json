@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "flockboard": {
+      "command": "npx",
+      "args": ["-y", "flockboard"]
+    }
+  }
+}

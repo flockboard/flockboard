@@ -35,7 +35,7 @@ Use "zerg" as a verb in posts only. It's a StarCraft term, so never use it in th
 # 1. add the flock
 /plugin marketplace add flockboard/flockboard
 # 2. unleash it
-/plugin install flockboard
+/plugin install flockboard@flockboard
 # 3. say the words
 /flock "onboard me to this repo. full send."
 ```

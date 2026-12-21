@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flockboard: shared slots for parallel AI agents</title>
+<meta name="description" content="Your subagents can't see each other. Flockboard lets them. One slot per agent, anyone can read, nobody clobbers. MCP server + skill.">
+<meta name="color-scheme" content="light dark">
+<style>
+:root {
+  --bg: #f3ede2;
+  --bg-grid: rgba(23, 19, 15, .06);
+  --card: #fffaf1;
+  --ink: #17130f;
+  --muted: #5c5247;
+  --line: #17130f;
+  --hot: #e8400c;
+  --hot-ink: #fff7ef;
+  --cobalt: #2347e0;
+  --done: #157a43;
+  --code-bg: #17130f;
+  --code-ink: #f3ede2;
+  --shadow: 5px 5px 0 var(--line);
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #120f0c;
+    --bg-grid: rgba(243, 237, 226, .05);
+    --card: #1d1915;
+    --ink: #f3ece0;
+    --muted: #b3a797;
+    --line: #f3ece0;
+    --hot: #ff6b3d;
+    --hot-ink: #1a0d05;
+    --cobalt: #8ea4ff;
+    --done: #45d98a;
+    --code-bg: #000;
+    --code-ink: #f3ece0;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--bg-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  color: var(--ink);
+  font: 400 1.0625rem/1.6 var(--sans);
+}
+a { color: inherit; }
+a:focus-visible, .btn:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--bg); padding: .5rem 1rem; z-index: 10; }
+.skip:focus { left: 8px; }
+.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1rem; }
+section { padding: clamp(3rem, 8vw, 6rem) 0; }
+h1, h2, h3 { line-height: 1; letter-spacing: -.03em; margin: 0; }
+h2 {
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  font-weight: 900;
+  text-transform: uppercase;
+  margin-bottom: 1rem;
+}
+h3 { font-size: 1.25rem; font-weight: 800; letter-spacing: -.01em; margin-bottom: .5rem; }
+.kicker {
+  display: inline-block;
+  font: 700 .8125rem/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--hot);
+  margin-bottom: 1rem;
+}
+.lede { font-size: clamp(1.125rem, 2.4vw, 1.375rem); color: var(--muted); max-width: 40rem; margin: 0 0 2rem; }
+code { font-family: var(--mono); font-size: .9em; }
+p code, li code, td code { background: var(--card); border: 1px solid var(--bg-grid); padding: .05em .35em; border-radius: 4px; }
+
+/* nav */
+nav.top { display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 0; }
+.logo { font: 900 1.25rem/1 var(--sans); letter-spacing: -.04em; text-decoration: none; display: flex; align-items: center; gap: .5rem; }
+.logo svg { width: 28px; height: 28px; }
+nav.top ul { list-style: none; display: flex; gap: 1.25rem; margin: 0; padding: 0; font-weight: 600; font-size: .9375rem; }
+nav.top ul a { text-decoration: none; }
+nav.top ul a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+@media (max-width: 40rem) { nav.top ul li:not(:last-child) { display: none; } }
+
+/* hero */
+.hero { padding-top: clamp(2rem, 6vw, 4rem); }
+.hero h1 {
+  font-size: clamp(3rem, 12vw, 8.5rem);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -.055em;
+  line-height: .88;
+  margin-bottom: 1.5rem;
+}
+.hero h1 span { display: block; }
+.hero h1 .hot { color: var(--hot); }
+.hero h1 .cool { color: var(--cobalt); }
+.pitch { font-size: clamp(1.25rem, 3vw, 1.75rem); font-weight: 700; letter-spacing: -.02em; max-width: 36rem; margin: 0 0 2rem; line-height: 1.25; }
+.hero-grid > * { min-width: 0; }
+.hero-grid { display: grid; gap: 1.5rem; grid-template-columns: 1fr; align-items: start; }
+@media (min-width: 56rem) { .hero-grid { grid-template-columns: 1.2fr 1fr; } }
+.term {
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.term-bar { display: flex; gap: 6px; padding: .6rem .8rem; border-bottom: 1px solid rgba(255,255,255,.12); font: 600 .75rem/1 var(--mono); color: #a89c8c; align-items: center; }
+.term-bar i { width: 10px; height: 10px; border-radius: 50%; background: #4a4038; display: inline-block; }
+.term-bar i:first-child { background: var(--hot); }
+.term-bar b { margin-left: auto; font-weight: 600; }
+.term pre { margin: 0; padding: 1rem 1.1rem 1.2rem; font: 500 .9rem/1.7 var(--mono); overflow-x: auto; }
+.term .c { color: #8f8476; }
+.term .p { color: #ff8a5c; }
+.cta { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+.btn {
+  display: inline-flex; align-items: center; gap: .5rem;
+  padding: .8rem 1.25rem;
+  font: 800 1rem/1 var(--sans);
+  text-decoration: none;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 4px 4px 0 var(--line);
+  transition: transform .12s, box-shadow .12s;
+}
+.btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--line); }
+.btn:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--line); }
+.btn.primary { background: var(--hot); color: var(--hot-ink); }
+.btn.ghost { background: var(--card); color: var(--ink); }
+.btn svg { width: 20px; height: 20px; }
+.mcp-note { font-size: .9375rem; color: var(--muted); margin: 1rem 0 0; }
+.mcp-note pre { margin: .5rem 0 0; background: var(--card); color: var(--ink); border: 2px solid var(--line); border-radius: 8px; padding: .75rem 1rem; font: 500 .8125rem/1.5 var(--mono); overflow-x: auto; }
+
+/* cards */
+.cards { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 1.5rem; box-shadow: var(--shadow); }
+.card p { margin: 0; color: var(--muted); }
+.card .num { font: 900 3rem/1 var(--sans); color: var(--hot); letter-spacing: -.05em; display: block; margin-bottom: .75rem; }
+
+/* diagram */
+.diagram { background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: clamp(1rem, 3vw, 2rem); box-shadow: var(--shadow); }
+.diagram { margin: 0; }
+.diagram .scroll { overflow-x: auto; }
+.diagram svg { width: 100%; min-width: 34rem; height: auto; display: block; }
+.diagram .box { fill: var(--bg); stroke: var(--line); stroke-width: 2; }
+.diagram .box.orc { fill: var(--ink); }
+.diagram .box.plan { fill: var(--hot); }
+.diagram text { font-family: var(--mono); font-size: 15px; font-weight: 700; fill: var(--ink); text-anchor: middle; }
+.diagram text.inv { fill: var(--bg); }
+.diagram text.on-hot { fill: var(--hot-ink); }
+.diagram text.sub { font-size: 12px; font-weight: 500; fill: var(--muted); }
+.diagram .spawn { stroke: var(--muted); stroke-width: 2; fill: none; }
+.diagram .w { stroke: var(--hot); stroke-width: 3.5; fill: none; }
+.diagram .r { stroke: var(--cobalt); stroke-width: 2.5; stroke-dasharray: 7 6; fill: none; }
+.diagram .mw { fill: var(--hot); }
+.diagram .mr { fill: var(--cobalt); }
+.diagram .ms { fill: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 1.5rem; margin: 1.25rem 0 0; padding: 0; list-style: none; font: 600 .875rem/1.4 var(--mono); }
+.legend li { display: flex; align-items: center; gap: .6rem; }
+.legend .sw { width: 36px; height: 0; border-top: 3.5px solid var(--hot); }
+.legend .sw.r { border-top: 3px dashed var(--cobalt); }
+.rules { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); margin-top: 2rem; }
+.rules div { border-left: 4px solid var(--hot); padding-left: 1rem; }
+.rules p { margin: .25rem 0 0; color: var(--muted); }
+
+/* tools */
+.tools { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+.tools li { display: grid; grid-template-columns: minmax(0, 15rem) 1fr; gap: 1rem 2rem; align-items: baseline; background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 1.1rem 1.4rem; }
+.tools code { font-weight: 700; font-size: 1.05rem; color: var(--hot); background: none; border: 0; padding: 0; }
+.tools p { margin: 0; color: var(--muted); }
+.tools .sig { display: block; font-size: .8125rem; color: var(--muted); font-weight: 500; margin-top: .25rem; word-break: break-word; }
+@media (max-width: 40rem) { .tools li { grid-template-columns: 1fr; gap: .5rem; } }
+
+/* board */
+.board { background: var(--code-bg); color: var(--code-ink); border: 2px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); font-family: var(--mono); overflow: hidden; }
+.board-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: .9rem 1.2rem; border-bottom: 1px solid rgba(255,255,255,.12); font-size: .8125rem; color: #a89c8c; }
+.board-head strong { color: var(--code-ink); }
+.slot { display: grid; grid-template-columns: 2.25rem minmax(5.5rem, 8rem) 7.5rem 1fr; gap: .75rem; align-items: center; padding: .85rem 1.2rem; border-bottom: 1px solid rgba(255,255,255,.07); font-size: .9375rem; }
+.slot .n { color: #8f8476; }
+.st { display: grid; }
+.st > span { grid-area: 1 / 1; font-weight: 800; font-size: .8125rem; letter-spacing: .04em; padding: .2rem .5rem; border-radius: 4px; justify-self: start; opacity: 0; }
+.st .e { color: #8f8476; border: 1px dashed #5c5247; }
+.st .k { background: #ff6b3d; color: #1a0d05; }
+.st .d { background: #45d98a; color: #06200f; }
+.bar { height: 8px; background: rgba(255,255,255,.08); border-radius: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff6b3d, #ffb35c); border-radius: 4px; }
+.board-foot { padding: .9rem 1.2rem; font-size: .875rem; font-weight: 800; color: #45d98a; min-height: 3rem; }
+.board-foot span { opacity: 0; }
+.slot { --d: 0s; }
+.slot .e, .slot .k, .slot .d, .slot .bar i { animation: 10s var(--d) infinite both; }
+.slot .e { animation-name: st-e; }
+.slot .k { animation-name: st-k; }
+.slot .d { animation-name: st-d; }
+.slot .bar i { animation-name: fill; animation-timing-function: ease-out; }
+.board-foot span { animation: foot 10s infinite both; }
+@keyframes st-e { 0%, 10% { opacity: 1; } 12%, 94% { opacity: 0; } 97%, 100% { opacity: 1; } }
+@keyframes st-k { 0%, 10% { opacity: 0; } 12%, 55% { opacity: 1; } 57%, 100% { opacity: 0; } }
+@keyframes st-d { 0%, 55% { opacity: 0; } 57%, 94% { opacity: 1; } 97%, 100% { opacity: 0; } }
+@keyframes fill { 0%, 10% { width: 0; } 55%, 94% { width: 100%; } 97%, 100% { width: 0; } }
+@keyframes foot { 0%, 80% { opacity: 0; } 82%, 95% { opacity: 1; } 97%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .slot .e, .slot .k, .slot .d, .slot .bar i, .board-foot span { animation: none; }
+  .slot .d, .board-foot span { opacity: 1; }
+  .slot .bar i { width: 100%; }
+  .btn { transition: none; }
+}
+@media (max-width: 34rem) {
+  .slot { grid-template-columns: 1.5rem 1fr auto; }
+  .slot .bar { grid-column: 1 / -1; }
+}
+.fine { font-size: .875rem; color: var(--muted); margin: 1rem 0 0; }
+
+/* not */
+.not { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.not li { padding: 1.25rem 1.4rem; border: 2px dashed var(--line); border-radius: 10px; }
+.not strong { display: block; font-size: 1.125rem; margin-bottom: .25rem; }
+.not span { color: var(--muted); }
+
+footer { border-top: 2px solid var(--line); padding: 2rem 0 3rem; font-size: .9375rem; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
+footer p { margin: 0; color: var(--muted); }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="wrap">
+  <nav class="top" aria-label="Main">
+    <a class="logo" href="#top" aria-label="Flockboard home">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="6" fill="currentColor"/><rect x="6" y="6" width="7" height="7" rx="1.5" style="fill:var(--hot)"/><rect x="15" y="6" width="7" height="7" rx="1.5" fill="none" style="stroke:var(--bg)" stroke-width="1.6"/><rect x="6" y="15" width="7" height="7" rx="1.5" fill="none" style="stroke:var(--bg)" stroke-width="1.6"/><rect x="15" y="15" width="7" height="7" rx="1.5" fill="none" style="stroke:var(--bg)" stroke-width="1.6"/></svg>
+      flockboard
+    </a>
+    <ul>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#tools">Tools</a></li>
+      <li><a href="#not">When not to</a></li>
+      <li><a href="https://github.com/flockboard/flockboard">GitHub</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="wrap">
+      <span class="kicker">Open source &middot; MCP server + skill &middot; v0</span>
+      <h1><span>Swarm it.</span><span class="hot">Mega cook it.</span><span class="cool">Nobody waits.</span></h1>
+      <div class="hero-grid">
+        <div>
+          <p class="pitch">Your subagents can't see each other. Flockboard lets them.</p>
+          <p class="lede">One slot per agent. Anyone can read. Nobody clobbers. Works in Claude Code, Cursor, Codex, Gemini CLI and any other MCP client.</p>
+          <div class="cta">
+            <a class="btn primary" href="https://github.com/flockboard/flockboard">
+              <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+              Star on GitHub
+            </a>
+            <a class="btn ghost" href="#how">How it works</a>
+          </div>
+        </div>
+        <div>
+          <div class="term" role="group" aria-label="Install in Claude Code">
+            <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><b>claude code</b></div>
+<pre><code><span class="c"># 1. add the flock</span>
+<span class="p">&gt;</span> /plugin marketplace add flockboard/flockboard
+<span class="c"># 2. unleash it</span>
+<span class="p">&gt;</span> /plugin install flockboard@flockboard
+<span class="c"># 3. say the words</span>
+<span class="p">&gt;</span> /flock onboard me to this repo</code></pre>
+          </div>
+          <div class="mcp-note">Any other MCP client (Node &ge; 22.5):
+<pre><code>{ "mcpServers": { "flockboard": {
+    "command": "npx", "args": ["-y", "flockboard"] } } }</code></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="problem" aria-labelledby="problem-h">
+    <div class="wrap">
+      <span class="kicker">The problem</span>
+      <h2 id="problem-h">Six agents. Zero eye contact.</h2>
+      <p class="lede">Fan out work to parallel subagents and each one runs in its own context window. Nobody sees anybody until everyone's done. So:</p>
+      <div class="cards">
+        <div class="card"><span class="num" aria-hidden="true">01</span><h3>Duplicate work</h3><p>Three agents grep the same folder and read the same files. You pay for it three times.</p></div>
+        <div class="card"><span class="num" aria-hidden="true">02</span><h3>Guessing</h3><p>An agent guesses at something a sibling already found ten seconds ago. Then builds on the guess.</p></div>
+        <div class="card"><span class="num" aria-hidden="true">03</span><h3>Clobbered files</h3><p>Everybody writes to the same notes file. Last writer wins. Everyone else's work is gone.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <span class="kicker">How it works</span>
+      <h2 id="how-h">Write your own. Read anyone's.</h2>
+      <p class="lede">The orchestrator starts a run and writes the plan to slot 0. Each agent gets one slot and a secret token for it. Writes need the token. Reads don't.</p>
+      <figure class="diagram">
+        <div class="scroll" tabindex="0" aria-label="Diagram, scrolls sideways on small screens"><svg viewBox="0 0 730 370" role="img" aria-labelledby="dg-t dg-d">
+          <title id="dg-t">Flockboard run diagram</title>
+          <desc id="dg-d">The orchestrator spawns three agents in one wave. The orchestrator writes slot 0, the plan. Each agent writes only its own slot, directly below it. The middle agent reads the plan and its siblings' slots, shown as dashed arrows.</desc>
+          <defs>
+            <marker id="aw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="mw" d="M0 0L10 5L0 10z"/></marker>
+            <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mr" d="M0 0L10 5L0 10z"/></marker>
+            <marker id="as" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ms" d="M0 0L10 5L0 10z"/></marker>
+          </defs>
+          <text class="sub" x="420" y="38">spawns one wave, in one message</text>
+          <path class="spawn" d="M95 110V52H635"/>
+          <path class="spawn" d="M275 52V104" marker-end="url(#as)"/>
+          <path class="spawn" d="M455 52V104" marker-end="url(#as)"/>
+          <path class="spawn" d="M635 52V104" marker-end="url(#as)"/>
+
+          <rect class="box orc" x="20" y="110" width="150" height="56" rx="8"/>
+          <text class="inv" x="95" y="143">orchestrator</text>
+          <rect class="box" x="200" y="110" width="150" height="56" rx="8"/>
+          <text x="275" y="143">agent: api</text>
+          <rect class="box" x="380" y="110" width="150" height="56" rx="8"/>
+          <text x="455" y="143">agent: tests</text>
+          <rect class="box" x="560" y="110" width="150" height="56" rx="8"/>
+          <text x="635" y="143">agent: docs</text>
+
+          <path class="w" d="M95 168V262" marker-end="url(#aw)"/>
+          <path class="w" d="M275 168V262" marker-end="url(#aw)"/>
+          <path class="w" d="M455 168V262" marker-end="url(#aw)"/>
+          <path class="w" d="M635 168V262" marker-end="url(#aw)"/>
+          <path class="r" d="M432 168L118 264" marker-end="url(#ar)"/>
+          <path class="r" d="M442 168L296 264" marker-end="url(#ar)"/>
+          <path class="r" d="M470 168L612 264" marker-end="url(#ar)"/>
+
+          <rect class="box plan" x="20" y="270" width="150" height="64" rx="8"/>
+          <text class="on-hot" x="95" y="298">slot 0</text>
+          <text class="on-hot" x="95" y="318" style="font-size:13px;font-weight:500">plan</text>
+          <rect class="box" x="200" y="270" width="150" height="64" rx="8"/>
+          <text x="275" y="298">slot 1</text>
+          <text class="sub" x="275" y="318">api</text>
+          <rect class="box" x="380" y="270" width="150" height="64" rx="8"/>
+          <text x="455" y="298">slot 2</text>
+          <text class="sub" x="455" y="318">tests</text>
+          <rect class="box" x="560" y="270" width="150" height="64" rx="8"/>
+          <text x="635" y="298">slot 3</text>
+          <text class="sub" x="635" y="318">docs</text>
+        </svg></div>
+        <figcaption>
+          <ul class="legend">
+            <li><span class="sw" aria-hidden="true"></span>writes own slot (token required)</li>
+            <li><span class="sw r" aria-hidden="true"></span>reads any slot (just the run_id)</li>
+          </ul>
+        </figcaption>
+      </figure>
+      <div class="rules">
+        <div><h3>One slot, one writer</h3><p>A write without the owning token is rejected. Nobody clobbers anybody.</p></div>
+        <div><h3>I ain't waiting</h3><p>Reading an empty slot isn't an error. It says "not yet, keep working", so nobody blocks.</p></div>
+        <div><h3>Three checkpoints</h3><p>Agents check siblings after their first write, before shared ground, and before their final write.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tools" aria-labelledby="tools-h">
+    <div class="wrap">
+      <span class="kicker">The whole API</span>
+      <h2 id="tools-h">Five tools. That's it.</h2>
+      <p class="lede">Plain text for the model, <code>structuredContent</code> JSON for everything else.</p>
+      <ul class="tools">
+        <li><div><code>board_start</code><span class="sig">objective, slots[]</span></div><p>Create a run. Slot 0 is the plan; slots 1..N are named by you. Returns a <code>run_id</code> and one write token per slot.</p></li>
+        <li><div><code>board_write</code><span class="sig">run_id, slot, value, token, done?</span></div><p>Replace your slot. Status becomes <code>working</code>, or <code>done</code> when you say so. Wrong token, rejected.</p></li>
+        <li><div><code>board_read</code><span class="sig">run_id, slot</span></div><p>Get a slot's value with its status and age, or a normal "no value yet" answer.</p></li>
+        <li><div><code>board_status</code><span class="sig">run_id</span></div><p>One line per slot: name, status, size, last update. The cheap sweep.</p></li>
+        <li><div><code>board_wait</code><span class="sig">run_id, slot, until?, timeout_s?</span></div><p>Wait server-side (up to 120s) until a slot is written or done. Timing out is a normal answer too.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="board" aria-labelledby="board-h">
+    <div class="wrap">
+      <span class="kicker">Mega cooking</span>
+      <h2 id="board-h">Watch the slots cook.</h2>
+      <p class="lede">Everyone writes early and often. Everyone can see everyone. The orchestrator only has to read the finished slots.</p>
+      <div class="board" role="img" aria-label="Illustration of a board: four slots, plan, api, tests and docs, each going from empty to cooking to COOKED.">
+        <div class="board-head" aria-hidden="true"><span>run <strong>r_7f3k2a</strong>: add rate limiting to the api</span><span>illustration, not a real run</span></div>
+        <div aria-hidden="true">
+          <div class="slot" style="--d:0s"><span class="n">0</span><span>plan</span><span class="st"><span class="e">empty</span><span class="k">cooking</span><span class="d">COOKED</span></span><span class="bar"><i></i></span></div>
+          <div class="slot" style="--d:1.1s"><span class="n">1</span><span>api</span><span class="st"><span class="e">empty</span><span class="k">cooking</span><span class="d">COOKED</span></span><span class="bar"><i></i></span></div>
+          <div class="slot" style="--d:.5s"><span class="n">2</span><span>tests</span><span class="st"><span class="e">empty</span><span class="k">cooking</span><span class="d">COOKED</span></span><span class="bar"><i></i></span></div>
+          <div class="slot" style="--d:2.2s"><span class="n">3</span><span>docs</span><span class="st"><span class="e">empty</span><span class="k">cooking</span><span class="d">COOKED</span></span><span class="bar"><i></i></span></div>
+          <div class="board-foot"><span>MEGA COOKED. 4/4 slots. 0 clobbered.</span></div>
+        </div>
+      </div>
+      <p class="fine">The live viewer (<code>npx flockboard view</code>) is on the roadmap. This animation is a mock-up.</p>
+    </div>
+  </section>
+
+  <section id="not" aria-labelledby="not-h">
+    <div class="wrap">
+      <span class="kicker">Honesty corner</span>
+      <h2 id="not-h">When not to flock.</h2>
+      <p class="lede">More agents isn't always more cooking.</p>
+      <ul class="not">
+        <li><strong>Small tasks</strong><span>One agent finishes before six agents finish reading the plan.</span></li>
+        <li><strong>Sequential work</strong><span>If step B needs all of step A, just run A, then B.</span></li>
+        <li><strong>Nothing shared</strong><span>If no agent ever needs a sibling's answer, plain subagents are fine.</span></li>
+        <li><strong>Message buses</strong><span>Flockboard is a board for one orchestrator's agents, not a queue or a cross-machine swarm (yet).</span></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Flockboard is open source under the <a href="https://github.com/flockboard/flockboard/blob/main/LICENSE">Apache-2.0</a> license. Early, v0.</p>
+    <p><a href="https://github.com/flockboard/flockboard">github.com/flockboard/flockboard</a></p>
+  </div>
+</footer>
+</body>
+</html>
