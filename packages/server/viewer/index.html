@@ -311,7 +311,7 @@ function statsLine(run, slots) {
   const n = (k) => ev.filter((e) => e.kind === k).length;
   const waits = n("wait");
   const max = Math.max(0, ...ev.filter((e) => e.kind === "wake" || e.kind === "timeout").map((e) => e.size || 0));
-  const tail = `0 clobbered${n("reject") ? ` (${n("reject")} blocked)` : ""}. ${n("read")} reads. ${waits} wait${waits === 1 ? "" : "s"}${waits ? ` (max ${secs(max)})` : ""}.`;
+  const tail = `0 clobbered${n("reject") ? ` (${n("reject")} blocked)` : ""}. ${n("read")} reads. ${waits} wait${waits === 1 ? "" : "s"}${max ? ` (max ${secs(max)})` : ""}.`;
   const total = slots.length;
   if (!slots[0].live) return ["", `replay. ${slots.filter((s) => s.status !== "empty").length}/${total} slots written. ${tail}`];
   const done = slots.filter((s) => s.status === "done").length;
