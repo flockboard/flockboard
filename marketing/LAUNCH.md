@@ -13,7 +13,7 @@ Do these before launch, in this order. Each one makes the viewer more shareable.
 | 1 | **Who-read-whom arrows**: record the reading agent's slot on reads and waits, and draw arrows between lanes | The "they're actually talking" moment. This is the GIF. |
 | 2 | **`done` on write events** so replay shows cooking → COOKED, not just written/empty | Replay looks as alive as live mode |
 | 3 | **`flockboard view --export r_xxx > run.html`**: one self-contained replay file | People post their runs. Every shared run is an ad with our logo on it. |
-| 4 | **Stream mode** (`#run?stream=1`): big type, no sidebar, auto-follows the newest run, OBS-friendly | Streamers can put the board on screen while they yell at Claude |
+| 4 | **Stream mode** (`?stream=1`): big type, no sidebar, auto-follows the newest run, OBS-friendly | Streamers can put the board on screen while they yell at Claude |
 | 5 | **Polling sends only new events** | So the viewer still holds up when a 12-agent demo runs for 10 minutes |
 | 6 | **Publish to npm**, so `npx flockboard view` works for everyone | Nothing else matters until install is one line |
 

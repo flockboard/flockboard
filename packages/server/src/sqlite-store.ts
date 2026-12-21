@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS events (
     kind TEXT NOT NULL,
     slot INTEGER,
     size INTEGER,
-    value TEXT
+    value TEXT,
+    done INTEGER,
+    by_slot INTEGER
 );
 CREATE INDEX IF NOT EXISTS events_run ON events (run_id, id);
 `;
@@ -60,6 +62,8 @@ interface EventRow {
     slot: number | null;
     size: number | null;
     value: string | null;
+    done: number | null;
+    by_slot: number | null;
 }
 
 export class SqliteStore implements Store {
@@ -71,7 +75,9 @@ export class SqliteStore implements Store {
         this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
         this.db.exec(SCHEMA);
         const cols = this.db.prepare("PRAGMA table_info(events)").all() as { name: string }[];
-        if (!cols.some((c) => c.name === "value")) this.db.exec("ALTER TABLE events ADD COLUMN value TEXT");
+        for (const [name, type] of [["value", "TEXT"], ["done", "INTEGER"], ["by_slot", "INTEGER"]]) {
+            if (!cols.some((c) => c.name === name)) this.db.exec(`ALTER TABLE events ADD COLUMN ${name} ${type}`);
+        }
     }
 
     public close(): void {
@@ -126,15 +132,25 @@ export class SqliteStore implements Store {
 
     public logEvent(e: Omit<BoardEvent, "id">): void {
         this.db
-            .prepare("INSERT INTO events (run_id, ts, kind, slot, size, value) VALUES (?, ?, ?, ?, ?, ?)")
-            .run(e.runId, e.ts, e.kind, e.slot, e.size, e.value);
+            .prepare("INSERT INTO events (run_id, ts, kind, slot, size, value, done, by_slot) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            .run(e.runId, e.ts, e.kind, e.slot, e.size, e.value, e.done === null ? null : e.done ? 1 : 0, e.bySlot);
     }
 
     public events(runId: string, afterId = 0): BoardEvent[] {
         const rows = this.db
             .prepare("SELECT * FROM events WHERE run_id = ? AND id > ? ORDER BY id")
             .all(runId, afterId) as unknown as EventRow[];
-        return rows.map((r) => ({ id: r.id, runId: r.run_id, ts: r.ts, kind: r.kind, slot: r.slot, size: r.size, value: r.value }));
+        return rows.map((r) => ({
+            id: r.id,
+            runId: r.run_id,
+            ts: r.ts,
+            kind: r.kind,
+            slot: r.slot,
+            size: r.size,
+            value: r.value,
+            done: r.done === null ? null : r.done === 1,
+            bySlot: r.by_slot,
+        }));
     }
 
     public listRuns(limit = 50): RunSummary[] {

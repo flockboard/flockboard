@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
-import type { EventKind, Run, Slot, Store } from "./store.js";
+import type { BoardEvent, EventKind, Run, Slot, Store } from "./store.js";
 
 export interface Board {
     store: Store;
@@ -44,9 +44,15 @@ function log(
     kind: EventKind,
     slot: number | null,
     size: number | null,
-    value: string | null = null,
+    extra: Partial<Pick<BoardEvent, "value" | "done" | "bySlot">> = {},
 ): void {
-    b.store.logEvent({ runId, ts: Date.now(), kind, slot, size, value });
+    b.store.logEvent({ runId, ts: Date.now(), kind, slot, size, value: null, done: null, bySlot: null, ...extra });
+}
+
+/** The caller's own slot, if it is a valid slot of this run; anything else is ignored. */
+function callerSlot(run: Run, bySlot: number | undefined): number | null {
+    const ok = bySlot !== undefined && Number.isInteger(bySlot) && bySlot >= 0 && bySlot < run.slotNames.length;
+    return ok ? bySlot : null;
 }
 
 function liveRun(b: Board, id: string): Run | undefined {
@@ -112,7 +118,7 @@ export function write(b: Board, id: string, slot: number, value: string, tok: st
     if (value.length > MAX_VALUE) return fail(`Value too long: ${value.length} chars, max ${MAX_VALUE}.`);
 
     b.store.writeSlot(id, slot, value, done, Date.now());
-    log(b, id, "write", slot, value.length, value);
+    log(b, id, "write", slot, value.length, { value, done });
     const status = done ? "done" : "working";
     return {
         text: `Saved slot ${slot} (${s.name}): ${value.length} chars, status ${status}.`,
@@ -120,10 +126,10 @@ export function write(b: Board, id: string, slot: number, value: string, tok: st
     };
 }
 
-export function read(b: Board, id: string, slot: number): Result {
+export function read(b: Board, id: string, slot: number, bySlot?: number): Result {
     const found = lookup(b, id, slot);
     if ("error" in found) return found.error;
-    log(b, id, "read", slot, found.slot.value?.length ?? null);
+    log(b, id, "read", slot, found.slot.value?.length ?? null, { bySlot: callerSlot(found.run, bySlot) });
     return readResult(found.slot, Date.now());
 }
 
@@ -161,18 +167,20 @@ export async function wait(
     slot: number,
     until: "written" | "done" = "written",
     timeoutS = 30,
+    bySlot?: number,
 ): Promise<Result> {
     const first = lookup(b, id, slot);
     if ("error" in first) return first.error;
     if (!Number.isInteger(timeoutS) || timeoutS < 1 || timeoutS > 120) return fail("timeout_s must be 1..120.");
-    log(b, id, "wait", slot, null);
+    const by = { bySlot: callerSlot(first.run, bySlot) };
+    log(b, id, "wait", slot, null, by);
 
     const started = Date.now();
     const deadline = started + timeoutS * 1000;
     let s = first.slot;
     for (;;) {
         if (until === "done" ? s.status === "done" : s.status !== "empty") {
-            log(b, id, "wake", slot, Date.now() - started);
+            log(b, id, "wake", slot, Date.now() - started, by);
             const r = readResult(s, Date.now());
             return { ...r, data: { ...r.data, timed_out: false } };
         }
@@ -183,7 +191,7 @@ export async function wait(
         if (!next) return fail(`Unknown or expired run: ${id}.`);
         s = next;
     }
-    log(b, id, "timeout", slot, Date.now() - started);
+    log(b, id, "timeout", slot, Date.now() - started, by);
     const r = readResult(s, Date.now());
     return {
         text: `Slot ${slot} (${s.name}) is still ${s.status} after ${timeoutS}s. Continue your own work and check again later.`,

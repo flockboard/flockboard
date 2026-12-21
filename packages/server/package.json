@@ -2,6 +2,24 @@
   "name": "flockboard",
   "version": "0.1.0",
   "description": "Shared slots and a coordination protocol for parallel AI agents, as an MCP server.",
+  "keywords": [
+    "mcp",
+    "claude-code",
+    "subagents",
+    "multi-agent",
+    "agents",
+    "coordination"
+  ],
+  "homepage": "https://github.com/flockboard/flockboard#readme",
+  "bugs": {
+    "url": "https://github.com/flockboard/flockboard/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flockboard/flockboard.git",
+    "directory": "packages/server"
+  },
+  "author": "Aniruddha Chowdhury, Manoj Kumar Shivva",
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
@@ -9,14 +27,16 @@
   },
   "files": [
     "dist",
-    "viewer"
+    "viewer",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22.5"
   },
   "scripts": {
     "build": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "npm run build && npm test"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

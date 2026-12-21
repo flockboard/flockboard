@@ -10,6 +10,11 @@ function reply(r: board.Result): CallToolResult {
 
 const runId = z.string().describe("The run_id from board_start.");
 const slot = z.number().int().describe("Slot number. 0 is the plan.");
+const bySlot = z
+    .number()
+    .int()
+    .optional()
+    .describe("Your own slot number (the orchestrator uses 0). Only shows who read whom in the viewer.");
 
 export function createServer(store: Store, ttlHours = 24): McpServer {
     const b: board.Board = { store, ttlMs: ttlHours * 3_600_000 };
@@ -53,9 +58,9 @@ export function createServer(store: Store, ttlHours = 24): McpServer {
         {
             description:
                 "Read any slot of a run. An empty slot is a normal answer, not an error: keep working on your own part and check again later.",
-            inputSchema: { run_id: runId, slot },
+            inputSchema: { run_id: runId, slot, by_slot: bySlot },
         },
-        ({ run_id, slot }) => reply(board.read(b, run_id, slot)),
+        ({ run_id, slot, by_slot }) => reply(board.read(b, run_id, slot, by_slot)),
     );
 
     server.registerTool(
@@ -75,11 +80,13 @@ export function createServer(store: Store, ttlHours = 24): McpServer {
             inputSchema: {
                 run_id: runId,
                 slot,
+                by_slot: bySlot,
                 until: z.enum(["written", "done"]).optional().describe("Condition to wait for. Default written."),
                 timeout_s: z.number().int().min(1).max(120).optional().describe("Seconds to wait, 1..120. Default 30."),
             },
         },
-        async ({ run_id, slot, until, timeout_s }) => reply(await board.wait(b, run_id, slot, until, timeout_s)),
+        async ({ run_id, slot, by_slot, until, timeout_s }) =>
+            reply(await board.wait(b, run_id, slot, until, timeout_s, by_slot)),
     );
 
     return server;

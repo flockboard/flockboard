@@ -22,6 +22,8 @@ export interface BoardEvent {
     slot: number | null;
     size: number | null;
     value: string | null;
+    done: boolean | null;
+    bySlot: number | null;
 }
 
 export interface Store {

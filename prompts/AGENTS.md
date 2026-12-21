@@ -55,16 +55,17 @@ Spawn every subagent of a wave in ONE message so they run in parallel. Each suba
 You share a Flockboard with sibling agents. Use only your own slot and token.
 1. First action: board_write a one-line status to your slot (what you are about to do).
 2. Write findings often. Each write replaces your whole slot, so always write your full current state, not a diff.
-3. Read siblings at three checkpoints: after your first write, before you touch shared ground (a file, module or question another slot may also cover), and before your final write. At each checkpoint call board_status, then board_read the slots that matter. Use what they found; do not redo it.
-4. An empty slot is normal. Do not wait on it. Only if you truly need a sibling's value to continue, call board_wait on that slot with until="done" and timeout_s up to 120. On timeout, keep working on what you can and try again later. After 3 timeouts, write what you have, say what you are blocked on, and finish.
-5. Never write another agent's slot. If a write is rejected, you used the wrong slot or token: fix it, do not retry blindly.
-6. Finish with board_write done=true. The final value is your complete result: findings, evidence (file paths, line numbers, sources) and open questions.
-7. Your reply to the orchestrator can be one line; the slot is the deliverable.
+3. Every board_read and board_wait passes by_slot=<your own slot number>, so the viewer can show who read whom.
+4. Read siblings at three checkpoints: after your first write, before you touch shared ground (a file, module or question another slot may also cover), and before your final write. At each checkpoint call board_status, then board_read the slots that matter. Use what they found; do not redo it.
+5. An empty slot is normal. Do not wait on it. Only if you truly need a sibling's value to continue, call board_wait on that slot with until="done" and timeout_s up to 120. On timeout, keep working on what you can and try again later. After 3 timeouts, write what you have, say what you are blocked on, and finish.
+6. Never write another agent's slot. If a write is rejected, you used the wrong slot or token: fix it, do not retry blindly.
+7. Finish with board_write done=true. The final value is your complete result: findings, evidence (file paths, line numbers, sources) and open questions.
+8. Your reply to the orchestrator can be one line; the slot is the deliverable.
 ```
 
 ## 5. Synthesize
 
-1. Call `board_status`. Read every `done` slot with `board_read`.
+1. Call `board_status`. Read every `done` slot with `board_read`. You are slot 0, so pass `by_slot=0` on every `board_read` and `board_wait` you make.
 2. For a slot that is `empty` or `working` with no progress, or whose result is wrong or incomplete: re-run that part once with a new subagent on the same slot and the same token. Do not re-run it twice.
 3. Merge the results. Remove duplicates and resolve conflicts between slots; say which slot each claim came from when it matters.
 4. Report gaps honestly: name the parts that failed or stayed incomplete. Do not fill gaps with guesses.
@@ -84,13 +85,13 @@ board_write(run_id="r_ab12cd", slot=0, token="t_P",
 agent x: board_write(run_id="r_ab12cd", slot=1, token="t_X", value="x = 12", done=true)
 
 agent y: board_write(..., slot=2, token="t_Y", value="status: waiting for x")
-         board_wait(run_id="r_ab12cd", slot=1, until="done", timeout_s=60)  -> "x = 12"
+         board_wait(run_id="r_ab12cd", slot=1, by_slot=2, until="done", timeout_s=60)  -> "x = 12"
          board_write(..., slot=2, token="t_Y", value="y = 12^2 + 5 = 149", done=true)
 
 agent z: board_write(..., slot=3, token="t_Z", value="status: waiting for y")
-         board_wait(run_id="r_ab12cd", slot=2, until="done", timeout_s=60)  -> "y = ... = 149"
+         board_wait(run_id="r_ab12cd", slot=2, by_slot=3, until="done", timeout_s=60)  -> "y = ... = 149"
          board_write(..., slot=3, token="t_Z", value="z = 1+4+9 = 14", done=true)
 
 orchestrator: board_status(run_id="r_ab12cd")  -> slots 1-3 done
-              board_read slots 1, 2, 3  -> answer: x=12, y=149, z=14
+              board_read(run_id="r_ab12cd", slot=1, by_slot=0), then slots 2 and 3  -> answer: x=12, y=149, z=14
 ```

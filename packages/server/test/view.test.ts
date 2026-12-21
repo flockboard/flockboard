@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
 import * as board from "../src/board.js";
 import { SqliteStore } from "../src/sqlite-store.js";
-import { createViewServer } from "../src/view.js";
+import { createViewServer, exportRun, runDetail } from "../src/view.js";
 
 const dir = mkdtempSync(join(tmpdir(), "flockboard-view-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -34,7 +34,12 @@ it("serves runs and run detail without tokens", async () => {
         expect(detail.slots[0]).toEqual({ slot: 0, name: "plan", status: "done", size: 8, value: "the plan", updated_at: expect.any(Number) });
         expect(detail.slots[1]).toMatchObject({ name: "backend", status: "working", value: "wip" });
         expect(detail.events.map((e: { kind: string }) => e.kind)).toEqual(["start", "write", "write"]);
-        expect(detail.events[1]).toMatchObject({ kind: "write", slot: 0, size: 8, value: "the plan" });
+        expect(detail.events[1]).toEqual({ id: expect.any(Number), ts: expect.any(Number), kind: "write", slot: 0, size: 8, value: "the plan", done: true, by_slot: null });
+        expect(detail.events[2]).toMatchObject({ done: false });
+
+        const after = await (await fetch(`${base}/api/runs/${data.run_id}?after=${detail.events[1].id}`)).json();
+        expect(after.events.map((e: { kind: string }) => e.kind)).toEqual(["write"]);
+        expect(after.slots).toHaveLength(2);
 
         for (const body of [listText, detailText]) {
             for (const s of data.slots) expect(body).not.toContain(s.token);
@@ -47,6 +52,31 @@ it("serves runs and run detail without tokens", async () => {
         expect(await missing.json()).toHaveProperty("error");
     } finally {
         server.close();
+        store.close();
+    }
+});
+
+it("exports a self-contained page with the run embedded", async () => {
+    const store = new SqliteStore(join(dir, "export.db"));
+    const b = { store, ttlMs: 86_400_000 };
+    const data = board.start(b, "export </script> me", ["backend"]).data as { run_id: string; slots: { token: string }[] };
+    board.write(b, data.run_id, 1, "<b>hi</b></script><script>alert(1)</script>", data.slots[1].token, true);
+    board.read(b, data.run_id, 1, 0);
+    try {
+        const out = join(dir, "out.html");
+        expect(await exportRun(store, "r_nope00", out)).toBe(false);
+        expect(await exportRun(store, data.run_id, out)).toBe(true);
+        const html = readFileSync(out, "utf8");
+        const m = /<script id="flockboard-data" type="application\/json">([\s\S]*?)<\/script>\n<\/head>/.exec(html);
+        expect(m).not.toBeNull();
+        const raw = m![1];
+        expect(raw).not.toContain("<");
+        expect(raw).not.toContain("token");
+        for (const s of data.slots) expect(raw).not.toContain(s.token);
+        const parsed = JSON.parse(raw);
+        expect({ ...parsed, now: 0 }).toEqual({ ...runDetail(store, data.run_id), now: 0 });
+        expect(parsed.events.at(-1)).toMatchObject({ kind: "read", by_slot: 0 });
+    } finally {
         store.close();
     }
 });

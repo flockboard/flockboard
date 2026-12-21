@@ -33,7 +33,7 @@ Text: `Saved slot 2 (tests): 1234 chars, status working.`
 Errors (`isError: true`): unknown or expired run; slot out of range; wrong token (`Write rejected: this token does not own slot 2 (tests).`); value too long.
 
 ### `board_read`
-Input: `run_id`, `slot: int`.
+Input: `run_id`, `slot: int`, `by_slot?: int` (the caller's own slot number; optional, unauthenticated, only used to show who read whom in the viewer).
 Text when written:
 ```
 slot 2 (tests) [working, updated 14s ago]
@@ -55,7 +55,7 @@ run r_7f3k2a: <objective>
 structuredContent: `{ run_id, objective, slots: [{ slot, name, status, size, updated_at | null }] }`
 
 ### `board_wait`
-Input: `run_id`, `slot: int`, `until?: "written" | "done"` (default `"written"`), `timeout_s?: int` (1..120, default 30).
+Input: `run_id`, `slot: int`, `by_slot?: int` (same as board_read), `until?: "written" | "done"` (default `"written"`), `timeout_s?: int` (1..120, default 30).
 Returns as soon as the slot meets the condition, with the same text as `board_read`. On timeout (NOT an error): `Slot 2 (tests) is still <status> after 30s. Continue your own work and check again later.`
 Implementation: poll the store every 250 ms, so it works across processes sharing a SQLite file.
 
@@ -71,7 +71,7 @@ export type SlotStatus = "empty" | "working" | "done";
 export interface Run { id: string; objective: string; slotNames: string[]; tokens: string[]; createdAt: number; }
 export interface Slot { slot: number; name: string; status: SlotStatus; value: string | null; updatedAt: number | null; }
 export type EventKind = "start" | "write" | "read" | "wait" | "wake" | "timeout" | "reject";
-export interface BoardEvent { id: number; runId: string; ts: number; kind: EventKind; slot: number | null; size: number | null; value: string | null; }
+export interface BoardEvent { id: number; runId: string; ts: number; kind: EventKind; slot: number | null; size: number | null; value: string | null; done: boolean | null; bySlot: number | null; }
 
 export interface Store {
   createRun(run: Run): void;
@@ -87,7 +87,7 @@ export interface Store {
 
 Two implementations: `MemoryStore` and `SqliteStore` (`node:sqlite`, WAL mode, no native deps).
 
-SQLite tables: `runs(id PK, objective, slot_names JSON, tokens JSON, created_at)`, `slots(run_id, slot, value, done, updated_at, PK(run_id, slot))`, `events(id INTEGER PK AUTOINCREMENT, run_id, ts, kind, slot, size, value)`. The viewer reads `events` and `slots` directly.
+SQLite tables: `runs(id PK, objective, slot_names JSON, tokens JSON, created_at)`, `slots(run_id, slot, value, done, updated_at, PK(run_id, slot))`, `events(id INTEGER PK AUTOINCREMENT, run_id, ts, kind, slot, size, value, done, by_slot)`. The viewer reads `events` and `slots` directly.
 
 ## Config (env)
 
@@ -101,11 +101,15 @@ SQLite tables: `runs(id PK, objective, slot_names JSON, tokens JSON, created_at)
 
 - `start`: run created. `write`: slot written; `size` = chars, `value` = the full value written (this is what makes replay possible). `read`: slot read. `reject`: write with a wrong token.
 - `wait`: a `board_wait` call started on `slot`. It ends with exactly one `wake` (condition met) or `timeout`, on the same slot, with `size` = milliseconds waited.
-- `value` is null for every kind except `write`. Existing databases get the column added on open (`ALTER TABLE events ADD COLUMN value TEXT`).
+- `value` and `done` are null for every kind except `write` (`done` = the write's done flag, so replay can show cooking vs COOKED).
+- `by_slot` is set on `read`, `wait`, `wake` and `timeout` when the caller passed `by_slot`, else null. An out-of-range `by_slot` is ignored (stored as null), never an error.
+- Existing databases get missing columns added on open (`ALTER TABLE events ADD COLUMN ...`).
 
 ## CLI
 
 `npx flockboard` starts the MCP server on stdio.
+
+`npx flockboard view --export <run_id> [-o file.html]` writes one self-contained replay file (default `flockboard-<run_id>.html`) and exits: the viewer page with the run's JSON (the same shape as `GET /api/runs/:id`) embedded as `<script id="flockboard-data" type="application/json">` right before `</head>` (it must come before the viewer script), with every `<` in the JSON escaped as `\u003c`. No tokens, no network needed to open it.
 
 `npx flockboard view [--port 4545] [--no-open]` starts the viewer: a local HTTP server bound to `127.0.0.1` only, reading the SQLite file from `FLOCKBOARD_DB`. It prints the URL and opens the browser unless `--no-open`. If the port is taken it tries the next 10 ports. `FLOCKBOARD_STORE=memory` makes `view` exit with an error (nothing to view).
 
@@ -113,5 +117,11 @@ SQLite tables: `runs(id PK, objective, slot_names JSON, tokens JSON, created_at)
 
 - `GET /` → the viewer page (`packages/server/viewer/index.html`, shipped in the npm package).
 - `GET /api/runs` → newest first, max 50: `[{ id, objective, created_at, slot_count, done_count, last_ts }]`. `slot_count` includes slot 0.
-- `GET /api/runs/:id` → `{ id, objective, created_at, now, slots: [{ slot, name, status, size, value, updated_at }], events: [{ id, ts, kind, slot, size, value }] }`, events in id order. `now` is the server clock (epoch ms) for computing ages. 404 `{ error }` for an unknown run.
-- The page polls `GET /api/runs/:id` every second while the run has activity in the last 10 minutes, and `GET /api/runs` every 5 seconds.
+- `GET /api/runs/:id[?after=<event id>]` → `{ id, objective, created_at, now, slots: [{ slot, name, status, size, value, updated_at }], events: [{ id, ts, kind, slot, size, value, done, by_slot }] }`. With `after`, `events` holds only events with a larger id (slots are always complete); the page merges them, events in id order. `now` is the server clock (epoch ms) for computing ages. 404 `{ error }` for an unknown run.
+- The page polls `GET /api/runs/:id?after=<last seen id>` every second while the run has activity in the last 10 minutes, and `GET /api/runs` every 5 seconds.
+
+## Viewer page modes
+
+- **Live** (default): served by `flockboard view`, polls the API.
+- **Static**: if `#flockboard-data` exists in the page, use it, make no requests, hide the run list, start replay at 0 and autoplay at 4x, and show a footer link "made with flockboard · github.com/flockboard/flockboard".
+- **Stream**: `?stream=1` in the URL. No sidebar or controls, large type, always follows the newest run, transparent-friendly dark background for OBS.

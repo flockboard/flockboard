@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { homedir } from "node:os";
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createServer } from "./server.js";
@@ -23,7 +23,12 @@ async function openStore(): Promise<Store> {
 async function view(args: string[]): Promise<void> {
     const { values } = parseArgs({
         args,
-        options: { port: { type: "string", default: "4545" }, "no-open": { type: "boolean", default: false } },
+        options: {
+            port: { type: "string", default: "4545" },
+            "no-open": { type: "boolean", default: false },
+            export: { type: "string" },
+            output: { type: "string", short: "o" },
+        },
     });
     const port = Number(values.port);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`Invalid --port: ${values.port}`);
@@ -32,7 +37,16 @@ async function view(args: string[]): Promise<void> {
         process.exit(1);
     }
     const { SqliteStore } = await import("./sqlite-store.js");
-    const { createViewServer, listen } = await import("./view.js");
+    const { createViewServer, exportRun, listen } = await import("./view.js");
+    if (values.export !== undefined) {
+        const out = resolve(values.output ?? `flockboard-${values.export}.html`);
+        if (!(await exportRun(new SqliteStore(dbPath()), values.export, out))) {
+            console.error(`flockboard view: unknown run: ${values.export}`);
+            process.exit(1);
+        }
+        console.log(out);
+        return;
+    }
     const bound = await listen(createViewServer(new SqliteStore(dbPath())), port);
     const url = `http://127.0.0.1:${bound}/`;
     console.log(`Flockboard viewer: ${url}`);

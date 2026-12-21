@@ -99,6 +99,39 @@ describe.each(stores)("%s", (_name, make) => {
         expect(evs.at(-1)?.size).toBeGreaterThanOrEqual(1000);
     });
 
+    it("records by_slot on read and wait/wake, null when out of range", async () => {
+        const { b, runId, tokens } = setup(make);
+        board.read(b, runId, 2, 1);
+        board.read(b, runId, 2, 9);
+        board.read(b, runId, 2);
+        board.write(b, runId, 2, "x", tokens[2]);
+        await board.wait(b, runId, 2, "written", 1, 0);
+        await board.wait(b, runId, 2, "done", 1, -1);
+        const evs = b.store.events(runId).filter((e) => e.kind !== "start" && e.kind !== "write");
+        expect(evs.map((e) => [e.kind, e.bySlot])).toEqual([
+            ["read", 1],
+            ["read", null],
+            ["read", null],
+            ["wait", 0],
+            ["wake", 0],
+            ["wait", null],
+            ["timeout", null],
+        ]);
+    });
+
+    it("write events carry the done flag, other kinds null", () => {
+        const { b, runId, tokens } = setup(make);
+        board.write(b, runId, 1, "wip", tokens[1]);
+        board.write(b, runId, 1, "fin", tokens[1], true);
+        board.write(b, runId, 1, "bad", tokens[2]);
+        expect(b.store.events(runId).map((e) => [e.kind, e.done])).toEqual([
+            ["start", null],
+            ["write", false],
+            ["write", true],
+            ["reject", null],
+        ]);
+    });
+
     it("prune removes old runs", () => {
         const { b, runId } = setup(make);
         b.store.prune(Date.now() + 1);
@@ -109,7 +142,7 @@ describe.each(stores)("%s", (_name, make) => {
 });
 
 describe("SqliteStore migration", () => {
-    it("adds the events.value column to an old database without losing rows", () => {
+    it("adds the events value, done and by_slot columns to an old database without losing rows", () => {
         const file = join(dir, "old.db");
         const old = new DatabaseSync(file);
         old.exec(`CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, ts INTEGER NOT NULL,
@@ -117,10 +150,17 @@ describe("SqliteStore migration", () => {
             INSERT INTO events (run_id, ts, kind, slot, size) VALUES ('r_old', 1, 'write', 1, 3);`);
         old.close();
         const store = new SqliteStore(file);
-        store.logEvent({ runId: "r_old", ts: 2, kind: "write", slot: 1, size: 3, value: "new" });
-        expect(store.events("r_old").map((e) => e.value)).toEqual([null, "new"]);
+        store.logEvent({ runId: "r_old", ts: 2, kind: "write", slot: 1, size: 3, value: "new", done: true, bySlot: null });
+        store.logEvent({ runId: "r_old", ts: 3, kind: "read", slot: 1, size: 3, value: null, done: null, bySlot: 2 });
+        expect(store.events("r_old").map((e) => [e.value, e.done, e.bySlot])).toEqual([
+            [null, null, null],
+            ["new", true, null],
+            [null, null, 2],
+        ]);
         store.close();
         new SqliteStore(file).close(); // reopening does not migrate twice
+        const cols = new DatabaseSync(file).prepare("PRAGMA table_info(events)").all() as { name: string }[];
+        expect(cols.map((c) => c.name)).toEqual(expect.arrayContaining(["value", "done", "by_slot"]));
     });
 });
 
