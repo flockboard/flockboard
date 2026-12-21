@@ -201,6 +201,7 @@ section.empty pre { text-align: left; background: var(--code-bg); color: var(--c
           <span><svg viewBox="0 0 18 12"><rect x="0" y="3" width="18" height="6" rx="2" style="fill:var(--cobalt)"/></svg>wait (on the waiter's lane) → wake</span>
           <span><svg viewBox="0 0 18 12"><rect x="1" y="3" width="16" height="6" rx="2" fill="none" stroke-dasharray="3 2" style="stroke:var(--bad)"/></svg>wait → timeout</span>
           <span><svg viewBox="0 0 18 12"><path d="M5 2l8 8M13 2l-8 8" stroke-width="2" style="stroke:var(--bad)"/></svg>rejected write</span>
+          <span><svg viewBox="0 0 18 12"><rect x="8" y="1" width="2" height="6" style="fill:var(--muted)"/></svg>status check (caller's lane)</span>
         </div>
         <div class="tl" id="tl"><svg id="tlsvg" role="group" aria-label="Event timeline, one lane per slot"><defs><marker id="ah-read" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--ink)" fill-opacity=".7"/></marker><marker id="ah-wake" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--cobalt)"/></marker></defs><g id="tlg"></g><line id="cursor" y1="0" stroke-width="2" style="stroke:var(--ink)" visibility="hidden"/></svg></div>
       </div>
@@ -361,7 +362,7 @@ function statsLine(run, slots) {
   const n = (k) => ev.filter((e) => e.kind === k).length;
   const waits = n("wait");
   const max = Math.max(0, ...ev.filter((e) => e.kind === "wake" || e.kind === "timeout").map((e) => e.size || 0));
-  const tail = `0 clobbered${n("reject") ? ` (${n("reject")} blocked)` : ""}. ${n("read")} reads. ${waits} wait${waits === 1 ? "" : "s"}${max ? ` (max ${secs(max)})` : ""}.`;
+  const tail = `0 clobbered${n("reject") ? ` (${n("reject")} blocked)` : ""}. ${n("read")} reads. ${waits} wait${waits === 1 ? "" : "s"}${max ? ` (max ${secs(max)})` : ""}. ${n("status")} status check${n("status") === 1 ? "" : "s"}.`;
   const total = slots.length;
   if (slots.some((s) => s.status === "written")) return ["", `replay. ${slots.filter((s) => s.status !== "empty").length}/${total} slots written. ${tail}`];
   const done = slots.filter((s) => s.status === "done").length;
@@ -465,6 +466,7 @@ function renderTimeline(run, t) {
   for (const e of run.events) {
     const xs = x(e.ts), at = rel(e.ts - t0);
     if (e.kind === "start") out.push(`<line x1="${xs}" x2="${xs}" y1="${TOP}" y2="${H}" stroke-dasharray="2 3" style="stroke:var(--muted)"/>`);
+    if (e.kind === "status" && e.by_slot != null && run.slots[e.by_slot]) out.push(mark(`${name(e.by_slot)} checked status at ${at}`, `<rect x="${xs - 1}" y="${mid(e.by_slot) - 14}" width="2" height="6" style="fill:var(--muted)"/>`));
     if (e.slot == null || !run.slots[e.slot]) continue;
     const y = mid(e.slot), by = e.kind === "read" ? reader(run, e) : null;
     if (e.kind === "write") out.push(mark(`write ${name(e.slot)} at ${at}, ${chars(e.size)}${e.done ? ", done" : ""}`, `<rect x="${xs - 2}" y="${y - 11}" width="4" height="22" rx="1" style="fill:var(--${e.done ? "done" : "hot"})"/>`));

@@ -67,9 +67,9 @@ export function createServer(store: Store, ttlHours = 24): McpServer {
         "board_status",
         {
             description: "Cheap overview of a run: one line per slot with status, size and last update.",
-            inputSchema: { run_id: runId },
+            inputSchema: { run_id: runId, by_slot: bySlot },
         },
-        ({ run_id }) => reply(board.status(b, run_id)),
+        ({ run_id, by_slot }) => reply(board.status(b, run_id, by_slot)),
     );
 
     server.registerTool(

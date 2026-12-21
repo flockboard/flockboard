@@ -30,6 +30,11 @@ structuredContent: `{ run_id, objective, slots: [{ slot, name, token }] }`
 Input: `run_id`, `slot: int`, `value: string` (max 100000 chars), `token`, `done?: boolean` (default false).
 Replaces the whole slot. Sets status `done` if `done` is true, else `working`. A `done` slot can be written again (status follows the latest write).
 Text: `Saved slot 2 (tests): 1234 chars, status working.`
+Then a **sibling nudge** line, computed from events (reads/waits whose `by_slot` = the writer's slot): if any *other agent slot* (1..N, not 0, not self) has a value that this slot has not read since that sibling's latest write, append:
+`Siblings with news you have not read: 3 (perf), 4 (api). board_read them with by_slot=2 before your final write; drop anything they already cover.`
+If `done=true` and such unread siblings exist, the line instead says:
+`You marked done without reading: 3 (perf). Read them now; if they overlap with yours, write again without the overlap.`
+No nudge for slot 0 (the orchestrator) and none when nothing is unread. structuredContent gains `unread_siblings: number[]`.
 Errors (`isError: true`): unknown or expired run; slot out of range; wrong token (`Write rejected: this token does not own slot 2 (tests).`); value too long.
 
 ### `board_read`
@@ -44,7 +49,7 @@ Errors: unknown run, slot out of range.
 structuredContent: `{ slot, name, status, value | null, updated_at | null }`
 
 ### `board_status`
-Input: `run_id`.
+Input: `run_id`, `by_slot?: int` (the caller's own slot, same meaning as in board_read). Logs a `status` event.
 Text, one line per slot:
 ```
 run r_7f3k2a: <objective>
@@ -70,7 +75,7 @@ Implementation: poll the store every 250 ms, so it works across processes sharin
 export type SlotStatus = "empty" | "working" | "done";
 export interface Run { id: string; objective: string; slotNames: string[]; tokens: string[]; createdAt: number; }
 export interface Slot { slot: number; name: string; status: SlotStatus; value: string | null; updatedAt: number | null; }
-export type EventKind = "start" | "write" | "read" | "wait" | "wake" | "timeout" | "reject";
+export type EventKind = "start" | "write" | "read" | "wait" | "wake" | "timeout" | "reject" | "status";
 export interface BoardEvent { id: number; runId: string; ts: number; kind: EventKind; slot: number | null; size: number | null; value: string | null; done: boolean | null; bySlot: number | null; }
 
 export interface Store {
@@ -102,7 +107,8 @@ SQLite tables: `runs(id PK, objective, slot_names JSON, tokens JSON, created_at)
 - `start`: run created. `write`: slot written; `size` = chars, `value` = the full value written (this is what makes replay possible). `read`: slot read. `reject`: write with a wrong token.
 - `wait`: a `board_wait` call started on `slot`. It ends with exactly one `wake` (condition met) or `timeout`, on the same slot, with `size` = milliseconds waited.
 - `value` and `done` are null for every kind except `write` (`done` = the write's done flag, so replay can show cooking vs COOKED).
-- `by_slot` is set on `read`, `wait`, `wake` and `timeout` when the caller passed `by_slot`, else null. An out-of-range `by_slot` is ignored (stored as null), never an error.
+- `status`: a board_status call; `slot` null, `by_slot` = caller if given.
+- `by_slot` is set on `read`, `wait`, `wake`, `timeout` and `status` when the caller passed `by_slot`, else null. An out-of-range `by_slot` is ignored (stored as null), never an error.
 - Existing databases get missing columns added on open (`ALTER TABLE events ADD COLUMN ...`).
 
 ## CLI

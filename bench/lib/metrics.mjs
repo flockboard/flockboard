@@ -90,22 +90,79 @@ function duplicates(uses, cwd) {
     };
 }
 
+const READ_LINE = /^Read:\s*[\d,\s]+$/m;
+const isSiblingRead = (e) => (e.kind === "read" || e.kind === "wake") && e.slot !== 0 && e.by_slot != null && e.by_slot !== 0 && e.by_slot !== e.slot;
+
+// Coordination quality for one run's events (id order). agents = number of agent slots (1..N).
+// coverage(s) = fraction of other agent slots with a value before s's final write that s read
+// (read/wake by_slot=s) after that sibling's latest write preceding s's final write, and before it.
+// An agent with no eligible sibling (nobody else had written yet) counts as 1.
+export function coordination(events, agents) {
+    const lastWrite = new Map(); // slot -> last write event
+    for (const e of events) if (e.kind === "write" && e.slot >= 1 && e.slot <= agents) lastWrite.set(e.slot, e);
+    const covs = [];
+    for (let s = 1; s <= agents; s++) {
+        const fin = lastWrite.get(s);
+        if (!fin || !events.some((e) => e.kind === "write" && e.slot === s && e.done)) continue;
+        let eligible = 0;
+        let covered = 0;
+        for (let t = 1; t <= agents; t++) {
+            if (t === s) continue;
+            const w = events.findLast((e) => e.kind === "write" && e.slot === t && e.id < fin.id);
+            if (!w) continue;
+            eligible++;
+            if (events.some((e) => isSiblingRead(e) && e.slot === t && e.by_slot === s && e.id > w.id && e.id < fin.id)) covered++;
+        }
+        covs.push(eligible ? covered / eligible : 1);
+    }
+    return {
+        sibling_reads: events.filter(isSiblingRead).length,
+        covs,
+        read_lines_present: [...lastWrite.values()].filter((e) => READ_LINE.test(e.value ?? "")).length,
+    };
+}
+
 export async function boardStats(dbPath) {
-    const empty = { writes: 0, reads: 0, waits: 0, max_wait_s: 0, rejects: 0, cross_reads: 0 };
+    const empty = {
+        writes: 0, reads: 0, waits: 0, max_wait_s: 0, rejects: 0, cross_reads: 0,
+        statuses: 0, sibling_reads: 0, sibling_read_coverage: null, agents_full_coverage: 0, agents: 0, read_lines_present: 0,
+    };
     if (!dbPath || !existsSync(dbPath)) return empty;
     const { DatabaseSync } = await import("node:sqlite");
     const db = new DatabaseSync(dbPath, { readOnly: true });
     try {
-        const rows = db.prepare("SELECT kind, slot, size, by_slot FROM events").all();
+        const rows = db.prepare("SELECT id, run_id, kind, slot, size, value, done, by_slot FROM events ORDER BY id").all();
         const s = { ...empty };
         for (const r of rows) {
             if (r.kind === "write") s.writes++;
             else if (r.kind === "read") s.reads++;
             else if (r.kind === "wait") s.waits++;
             else if (r.kind === "reject") s.rejects++;
+            else if (r.kind === "status") s.statuses++;
             if ((r.kind === "wake" || r.kind === "timeout") && r.size != null)
                 s.max_wait_s = Math.max(s.max_wait_s, r.size / 1000);
             if ((r.kind === "read" || r.kind === "wait") && r.by_slot != null && r.by_slot !== r.slot) s.cross_reads++;
+        }
+        // agents per run: from runs.slot_names when the table exists, else the highest slot seen in events
+        let names = new Map();
+        try {
+            names = new Map(db.prepare("SELECT id, slot_names FROM runs").all().map((r) => [r.id, JSON.parse(r.slot_names).length - 1]));
+        } catch {
+            // events-only database (tests)
+        }
+        const covs = [];
+        for (const runId of new Set(rows.map((r) => r.run_id))) {
+            const ev = rows.filter((r) => r.run_id === runId);
+            const agents = names.get(runId) ?? Math.max(0, ...ev.map((r) => r.slot ?? 0));
+            const c = coordination(ev, agents);
+            s.agents += agents;
+            s.sibling_reads += c.sibling_reads;
+            s.read_lines_present += c.read_lines_present;
+            covs.push(...c.covs);
+        }
+        if (covs.length) {
+            s.sibling_read_coverage = covs.reduce((a, b) => a + b, 0) / covs.length;
+            s.agents_full_coverage = covs.filter((v) => v === 1).length;
         }
         return s;
     } finally {

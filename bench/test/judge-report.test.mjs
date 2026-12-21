@@ -76,7 +76,7 @@ test("deliverable: output_file, then out/, then output.md", () => {
 });
 
 // ---- synthetic results dir: 2 tasks x 2 modes x 2 reps ----
-function run(task, mode, rep, { wall, cost, tokens, dupReads, dupSearches = 0, cross = 0, ok = true, error = null, grade }) {
+function run(task, mode, rep, { wall, cost, tokens, dupReads, dupSearches = 0, cross = 0, cov = null, ok = true, error = null, grade }) {
     return {
         task, mode, rep, model: "test-model", ok, error,
         wall_s: wall, cost_usd: cost, turns: 5,
@@ -84,7 +84,8 @@ function run(task, mode, rep, { wall, cost, tokens, dupReads, dupSearches = 0, c
         subagents: 3,
         tool_calls: { total: 10, by_tool: {} },
         duplicate_work: { files_read_by_multiple_agents: 0, duplicate_reads: dupReads, duplicate_searches: dupSearches },
-        board: { writes: 0, reads: 0, waits: 0, max_wait_s: 0, rejects: 0, cross_reads: cross },
+        board: { writes: 0, reads: 0, waits: 0, max_wait_s: 0, rejects: 0, cross_reads: cross,
+            ...(cov === null ? {} : { sibling_reads: cross, sibling_read_coverage: cov, read_lines_present: 1 }) },
         _grade: grade,
     };
 }
@@ -97,8 +98,8 @@ function buildFixture() {
         // t1: flock faster and fewer dup reads, but MORE tokens (the loss)
         run("t1", "baseline", 1, { wall: 100, cost: 1.0, tokens: 1000, dupReads: 4, grade: 0.5 }),
         run("t1", "baseline", 2, { wall: 120, cost: 1.2, tokens: 1200, dupReads: 6, grade: 0.7 }),
-        run("t1", "flock", 1, { wall: 70, cost: 0.8, tokens: 1500, dupReads: 0, cross: 3, grade: 0.8 }),
-        run("t1", "flock", 2, { wall: 80, cost: 0.9, tokens: 1700, dupReads: 2, cross: 5, grade: 0.8 }),
+        run("t1", "flock", 1, { wall: 70, cost: 0.8, tokens: 1500, dupReads: 0, cross: 3, cov: 0.5, grade: 0.8 }),
+        run("t1", "flock", 2, { wall: 80, cost: 0.9, tokens: 1700, dupReads: 2, cross: 5, cov: 1, grade: 0.8 }),
         // t2: flock rep 2 fails
         run("t2", "baseline", 1, { wall: 200, cost: 2.0, tokens: 3000, dupReads: 2, grade: 1 }),
         run("t2", "baseline", 2, { wall: 220, cost: 2.2, tokens: 3200, dupReads: 2, grade: 1 }),
@@ -209,7 +210,16 @@ test("report: medians, deltas, the loss and the failure", () => {
     assert.match(md, /\| \*\*Total\*\* \|.*4,200 -> 3,600 \(-14\.3%\)/);
     assert.match(md, /\[t2\/flock-2\]\(t2\/flock-2\/\) \(failed\)/);
 
+    // coordination group: t1 flock only (t2 has no coverage fields)
+    assert.equal(t1.sibling_read_coverage.flock.median, 0.75);
+    assert.equal(sum.totals.sibling_reads.flock.median, 4);
+    const perT1 = md.split("### t1")[1].split("### t2")[0];
+    assert.match(perT1, /Coordination \(flock only\)/);
+    assert.match(perT1, /Sibling read coverage \(0-1\) \| 0\.75 \[0\.50-1\.00\] n=2/);
+    assert.doesNotMatch(md.split("### t2")[1], /Coordination \(flock only\)/);
+
     const snippet = readFileSync(join(stamp, "summary-snippet.md"), "utf8");
+    assert.match(snippet, /Coordination \(flock\): 4 sibling reads, mean sibling read coverage 0\.75/);
     assert.match(snippet, /n=2 tasks x 2 reps/);
     assert.match(snippet, /1 failed run excluded/);
     assert.ok(JSON.parse(readFileSync(join(stamp, "summary.json"), "utf8")).setup.flockboard_version);

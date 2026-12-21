@@ -5,6 +5,6 @@ argument-hint: "[task]"
 
 Task: $ARGUMENTS
 
-Run this task with the flock protocol. Load the `flockboard:flock-protocol` skill (file: `${CLAUDE_PLUGIN_ROOT}/skills/flock-protocol/SKILL.md`) and follow it step by step: plan, `board_start`, write slot 0, spawn each wave in one message, synthesize.
+Run this task with the flock protocol. Load the `flockboard:flock-protocol` skill (file: `${CLAUDE_PLUGIN_ROOT}/skills/flock-protocol/SKILL.md`) and follow it step by step: plan (with owners for overlapping ground), `board_start`, write slot 0, spawn each wave in one message with the agent rules copied verbatim, synthesize (check every slot's `Read:` line).
 
 If the task is empty, ask the user what to flock on. If the task is small, sequential or simple, say so in one line and do it directly without a board.

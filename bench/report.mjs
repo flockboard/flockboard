@@ -19,10 +19,14 @@ export const METRICS = [
     { key: "duplicate_reads", label: "Duplicate reads", better: "lower", get: (r) => r.metrics?.duplicate_work?.duplicate_reads, fmt: (v) => String(v) },
     { key: "duplicate_searches", label: "Duplicate searches", better: "lower", get: (r) => r.metrics?.duplicate_work?.duplicate_searches, fmt: (v) => String(v) },
     { key: "cross_reads", label: "Board cross-reads", better: null, flockOnly: true, get: (r) => r.metrics?.board?.cross_reads, fmt: (v) => String(v) },
+    // coordination: flock only, descriptive; rendered as their own row group
+    { key: "sibling_reads", label: "Sibling reads", better: null, flockOnly: true, group: "coordination", get: (r) => r.metrics?.board?.sibling_reads, fmt: (v) => String(v) },
+    { key: "sibling_read_coverage", label: "Sibling read coverage (0-1)", better: null, flockOnly: true, group: "coordination", get: (r) => r.metrics?.board?.sibling_read_coverage, fmt: (v) => v.toFixed(2) },
+    { key: "read_lines_present", label: "Final values with a Read: line", better: null, flockOnly: true, group: "coordination", get: (r) => r.metrics?.board?.read_lines_present, fmt: (v) => String(v) },
     { key: "grade", label: "Grade score (0-1)", better: "higher", get: (r) => r.grade?.score, fmt: (v) => v.toFixed(2) },
     { key: "judge_mean", label: "Judge mean rubric (1-5)", better: "higher", get: (r) => r.judge?.self_mean, fmt: (v) => v.toFixed(2) },
 ];
-const ADDITIVE = new Set(["wall_s", "cost_usd", "tokens", "subagents", "duplicate_reads", "duplicate_searches", "cross_reads"]);
+const ADDITIVE = new Set(["wall_s", "cost_usd", "tokens", "subagents", "duplicate_reads", "duplicate_searches", "cross_reads", "sibling_reads", "read_lines_present"]);
 
 const readJson = (p) => (existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : null);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -120,9 +124,12 @@ export function summarize(stampDir) {
         const f = { median: agg("flock"), n: both.length };
         totals[m.key] = { baseline: b, flock: f, tasks: both.length, how: ADDITIVE.has(m.key) ? "sum of task medians" : "mean of task medians", ...compare(m, b, f) };
     }
-    // cross-reads exist only for flock; still total them
-    const xr = taskIds.map((id) => tasks[id].metrics.cross_reads.flock).filter((s) => s.n);
-    totals.cross_reads.flock = { median: xr.length ? xr.reduce((a, s) => a + s.median, 0) : null, n: xr.length };
+    // flock-only metrics have no baseline; still total them
+    for (const m of METRICS.filter((m) => m.flockOnly)) {
+        const xs = taskIds.map((id) => tasks[id].metrics[m.key].flock).filter((s) => s.n).map((s) => s.median);
+        const sum = xs.reduce((a, b) => a + b, 0);
+        totals[m.key].flock = { median: xs.length ? (ADDITIVE.has(m.key) ? sum : sum / xs.length) : null, n: xs.length };
+    }
     totals.judge = ["n", "flock_wins", "ties", "flock_losses"].reduce(
         (o, k) => ({ ...o, [k]: taskIds.reduce((a, id) => a + tasks[id].judge[k], 0) }),
         {},
@@ -216,11 +223,17 @@ export function renderReport(sum) {
     for (const [id, t] of Object.entries(tasks)) {
         L.push(`### ${id}`, "", `Runs: baseline ${t.reps.baseline}, flock ${t.reps.flock}. Judge W/T/L: ${wtl(t.judge)}.`, "");
         L.push("| Metric | Baseline median [min-max] | Flock median [min-max] | Delta | Verdict |", "|---|---|---|---|---|");
-        for (const m of METRICS) {
+        for (const m of METRICS.filter((m) => !m.group)) {
             const c = t.metrics[m.key];
             const verdict = c.verdict === "noise" ? `noise (${c.noise.join("; ")})` : c.verdict;
             const base = m.flockOnly ? "n/a" : range(m, c.baseline);
             L.push(`| ${m.label} | ${base} | ${range(m, c.flock)} | ${m.flockOnly ? "-" : fmtDelta(c.delta_pct, c.baseline.median, c.flock.median)} | ${verdict} |`);
+        }
+        const coord = METRICS.filter((m) => m.group === "coordination" && t.metrics[m.key].flock.n);
+        if (coord.length) {
+            L.push("", "Coordination (flock only): agent-to-agent board reads; coverage = share of siblings each agent read before its final write.", "");
+            L.push("| Metric | Flock median [min-max] |", "|---|---|");
+            for (const m of coord) L.push(`| ${m.label} | ${range(m, t.metrics[m.key].flock)} |`);
         }
         L.push("");
     }
@@ -268,6 +281,9 @@ export function renderSnippet(sum) {
         line("duplicate_reads", "Duplicate file reads across subagents"),
         line("wall_s", "Wall time in seconds"),
         line("cost_usd", "Cost"),
+        totals.sibling_read_coverage.flock.median !== null
+            ? `- Coordination (flock): ${totals.sibling_reads.flock.median} sibling reads, mean sibling read coverage ${totals.sibling_read_coverage.flock.median.toFixed(2)} (sum / mean of task medians), ${n}`
+            : null,
         j.n ? `- Blind judge: flock won ${j.flock_wins}, tied ${j.ties}, lost ${j.flock_losses} of ${j.n} pairs` : null,
     ].filter(Boolean);
     return [

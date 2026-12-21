@@ -151,6 +151,76 @@ describe.each(stores)("%s", (_name, make) => {
         ]);
     });
 
+    it("status logs a status event with by_slot", () => {
+        const { b, runId } = setup(make);
+        board.status(b, runId, 2);
+        board.status(b, runId);
+        board.status(b, runId, 9);
+        const evs = b.store.events(runId).filter((e) => e.kind === "status");
+        expect(evs.map((e) => [e.slot, e.bySlot])).toEqual([
+            [null, 2],
+            [null, null],
+            [null, null],
+        ]);
+    });
+
+    describe("sibling nudge", () => {
+        function setup3(): { b: board.Board; runId: string; tokens: string[] } {
+            const b = { store: make(), ttlMs: DAY };
+            const data = board.start(b, "x", ["api", "perf", "docs"]).data as { run_id: string; slots: { token: string }[] };
+            return { b, runId: data.run_id, tokens: data.slots.map((s) => s.token) };
+        }
+
+        it("lists unread siblings until read, and again after they write", () => {
+            const { b, runId, tokens } = setup3();
+            const first = board.write(b, runId, 1, "a", tokens[1]);
+            expect(first.text).not.toContain("Siblings");
+            expect(first.data.unread_siblings).toEqual([]);
+            board.write(b, runId, 3, "c", tokens[3]);
+            board.write(b, runId, 2, "b", tokens[2]);
+            const r = board.write(b, runId, 1, "a2", tokens[1]);
+            expect(r.text).toContain("Siblings with news you have not read: 2 (perf), 3 (docs).");
+            expect(r.text).toContain("by_slot=1");
+            expect(r.data.unread_siblings).toEqual([2, 3]);
+
+            board.read(b, runId, 2, 1);
+            board.read(b, runId, 3); // no by_slot: does not count
+            expect(board.write(b, runId, 1, "a3", tokens[1]).data.unread_siblings).toEqual([3]);
+            board.read(b, runId, 3, 1);
+            const clean = board.write(b, runId, 1, "a4", tokens[1]);
+            expect(clean.text).toBe("Saved slot 1 (api): 2 chars, status working.");
+            expect(clean.data.unread_siblings).toEqual([]);
+
+            board.write(b, runId, 2, "b2", tokens[2]);
+            expect(board.write(b, runId, 1, "a5", tokens[1]).data.unread_siblings).toEqual([2]);
+        });
+
+        it("done=true uses the marked-done text", () => {
+            const { b, runId, tokens } = setup3();
+            board.write(b, runId, 2, "b", tokens[2]);
+            const r = board.write(b, runId, 1, "a", tokens[1], true);
+            expect(r.text).toContain("You marked done without reading: 2 (perf).");
+            expect(r.text).not.toContain("Siblings with news");
+        });
+
+        it("wait that ends in wake counts as a read", async () => {
+            const { b, runId, tokens } = setup3();
+            board.write(b, runId, 2, "b", tokens[2]);
+            await board.wait(b, runId, 2, "written", 1, 1);
+            expect(board.write(b, runId, 1, "a", tokens[1]).data.unread_siblings).toEqual([]);
+        });
+
+        it("slot 0 gets no nudge and is never listed", () => {
+            const { b, runId, tokens } = setup3();
+            board.write(b, runId, 0, "plan", tokens[0]);
+            board.write(b, runId, 2, "b", tokens[2]);
+            const r = board.write(b, runId, 0, "plan2", tokens[0]);
+            expect(r.text).toBe("Saved slot 0 (plan): 5 chars, status working.");
+            expect(r.data.unread_siblings).toEqual([]);
+            expect(board.write(b, runId, 1, "a", tokens[1]).data.unread_siblings).toEqual([2]);
+        });
+    });
+
     it("prune removes old runs", () => {
         const { b, runId } = setup(make);
         b.store.prune(Date.now() + 1);

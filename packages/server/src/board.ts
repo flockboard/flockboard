@@ -120,10 +120,41 @@ export function write(b: Board, id: string, slot: number, value: string, tok: st
     b.store.writeSlot(id, slot, value, done, Date.now());
     log(b, id, "write", slot, value.length, { value, done });
     const status = done ? "done" : "working";
+    const saved = `Saved slot ${slot} (${s.name}): ${value.length} chars, status ${status}.`;
+    const unread = unreadSiblings(b, run, slot);
+    const list = unread.map((n) => `${n} (${run.slotNames[n]})`).join(", ");
+    const nudge = unread.length === 0
+        ? ""
+        : done
+          ? `\nYou marked done without reading: ${list}. Read them now; if they overlap with yours, write again without the overlap.`
+          : `\nSiblings with news you have not read: ${list}. board_read them with by_slot=${slot} before your final write; drop anything they already cover.`;
     return {
-        text: `Saved slot ${slot} (${s.name}): ${value.length} chars, status ${status}.`,
-        data: { slot, name: s.name, status, size: value.length },
+        text: saved + nudge,
+        data: { slot, name: s.name, status, size: value.length, unread_siblings: unread },
     };
+}
+
+/**
+ * Agent slots (1..N, not `self`) that have a value whose latest write `self` has not read since
+ * (a `read`, or a `wait` that ended in `wake`, with by_slot = self). Slot 0 gets none.
+ * ponytail: one full events() scan per write; fine for boards of <=16 slots and short runs,
+ * track a per-(reader, slot) cursor if event logs get large.
+ */
+function unreadSiblings(b: Board, run: Run, self: number): number[] {
+    if (self === 0) return [];
+    const lastWrite = new Map<number, number>();
+    const lastRead = new Map<number, number>();
+    for (const e of b.store.events(run.id)) {
+        if (e.slot === null) continue;
+        if (e.kind === "write") lastWrite.set(e.slot, e.id);
+        else if ((e.kind === "read" || e.kind === "wake") && e.bySlot === self) lastRead.set(e.slot, e.id);
+    }
+    const out: number[] = [];
+    for (let n = 1; n < run.slotNames.length; n++) {
+        const w = lastWrite.get(n);
+        if (n !== self && w !== undefined && (lastRead.get(n) ?? 0) < w) out.push(n);
+    }
+    return out;
 }
 
 export function read(b: Board, id: string, slot: number, bySlot?: number): Result {
@@ -133,9 +164,10 @@ export function read(b: Board, id: string, slot: number, bySlot?: number): Resul
     return readResult(found.slot, Date.now());
 }
 
-export function status(b: Board, id: string): Result {
+export function status(b: Board, id: string, bySlot?: number): Result {
     const run = liveRun(b, id);
     if (!run) return fail(`Unknown or expired run: ${id}.`);
+    log(b, id, "status", null, null, { bySlot: callerSlot(run, bySlot) });
     const now = Date.now();
     const slots = b.store.listSlots(id);
     const nameW = Math.max(...slots.map((s) => s.name.length)) + 2;

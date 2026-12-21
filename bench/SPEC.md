@@ -70,7 +70,11 @@ bench/
     "duplicate_reads": 0,
     "duplicate_searches": 0
   },
-  "board": { "writes": 0, "reads": 0, "waits": 0, "max_wait_s": 0, "rejects": 0, "cross_reads": 0 }
+  "board": {
+    "writes": 0, "reads": 0, "waits": 0, "max_wait_s": 0, "rejects": 0, "cross_reads": 0,
+    "statuses": 0, "sibling_reads": 0,
+    "sibling_read_coverage": null, "agents_full_coverage": 0, "agents": 0, "read_lines_present": 0
+  }
 }
 ```
 
@@ -79,6 +83,10 @@ Definitions:
 - `duplicate_reads`: Read calls on a file path already Read by a *different* agent in the same run.
 - `duplicate_searches`: Grep/Glob calls whose (pattern, path) equals one already run by a different agent.
 - `board.cross_reads`: board_read/board_wait events where by_slot != slot (from board.db events).
+- `board.statuses`: `status` events (board_status calls).
+- `board.sibling_reads`: agent-to-agent reads: `read` and `wake` events (a wait->wake pair counts once, via its wake) where slot != 0 and by_slot is not null, not 0 and not the slot itself.
+- `board.sibling_read_coverage`: for each agent slot s (1..N) with at least one `done` write, take s's final write F; the eligible siblings are the other agent slots with a write before F; a sibling t is covered if a read/wake with slot=t, by_slot=s happened after t's latest write before F and before F (a read followed by a newer sibling write is stale). Coverage(s) = covered / eligible, 1 when no sibling was eligible. The field is the mean over those agents (0..1); null when there is no board.db or no agent has a done write. `agents_full_coverage` = agents at 1.0, `agents` = N (agent slots, from the runs table, summed over runs in the db).
+- `board.read_lines_present`: agent slots whose final written value contains a line matching `/^Read:\s*[\d,\s]+$/m` (the skill asks agents to list the sibling slots they read).
 
 ## Judge
 
@@ -86,7 +94,7 @@ Blind, absolute + pairwise. For each task and rep, the judge sees the task promp
 
 ## Report
 
-REPORT.md per results stamp: setup (model, date, reps, versions), per-task table (baseline vs flock: wall, cost, tokens, duplicate reads/searches, grade score, judge wins), totals with medians, a short "where Flockboard lost" section generated from the data (any metric where flock is worse), and raw links. No adjectives the numbers don't support.
+REPORT.md per results stamp: setup (model, date, reps, versions), per-task table (baseline vs flock: wall, cost, tokens, duplicate reads/searches, grade score, judge wins), totals with medians, a short "where Flockboard lost" section generated from the data (any metric where flock is worse), a "Coordination" row group per task for flock runs (sibling reads, sibling read coverage, final values with a Read: line; descriptive, no verdict), and raw links. summary-snippet.md adds a coordination line when coverage is present. No adjectives the numbers don't support.
 
 ## Cost control
 

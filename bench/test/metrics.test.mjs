@@ -45,7 +45,48 @@ test("board stats from events table", async () => {
     db.close();
     assert.deepEqual(await boardStats(join(dir, "board.db")), {
         writes: 2, reads: 3, waits: 2, max_wait_s: 4, rejects: 1, cross_reads: 3,
+        // read 2<-1 and wake 2<-1; no done write, so no coverage
+        statuses: 0, sibling_reads: 2, sibling_read_coverage: null, agents_full_coverage: 0, agents: 2, read_lines_present: 0,
     });
     assert.equal((await boardStats(join(dir, "missing.db"))).writes, 0);
+    rmSync(dir, { recursive: true, force: true });
+});
+
+test("coordination: sibling reads, coverage, stale reads, read lines", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fb-coord-"));
+    const db = new DatabaseSync(join(dir, "board.db"));
+    db.exec("CREATE TABLE runs(id PRIMARY KEY, objective, slot_names, tokens, created_at)");
+    db.exec("CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, run_id, ts, kind, slot, size, value, done, by_slot)");
+    db.prepare("INSERT INTO runs VALUES ('r', 'o', ?, '[]', 0)").run(JSON.stringify(["plan", "a", "b", "c"]));
+    const ins = db.prepare("INSERT INTO events(run_id, ts, kind, slot, size, value, done, by_slot) VALUES ('r', 0, ?, ?, NULL, ?, ?, ?)");
+    for (const row of [
+        ["start", null, null, null, null],
+        ["write", 0, "plan", 1, null],
+        ["write", 1, "a", 0, null],
+        ["write", 2, "b", 0, null],
+        ["write", 3, "c", 0, null],
+        ["read", 2, null, null, 1], // sibling read 1<-2
+        ["wait", 3, null, null, 1], // not counted itself...
+        ["wake", 3, null, null, 1], // ...the wake is: 1<-3
+        ["read", 1, null, null, 0], // orchestrator: not a sibling read
+        ["read", 0, null, null, 2], // plan slot: not a sibling read
+        ["write", 1, "final\nRead: 2, 3", 1, null], // slot 1 done, read both: coverage 1
+        ["read", 1, null, null, 2], // 2<-1 after 1's final write: covers 1
+        ["read", 3, null, null, 2], // 2<-3, but 3 writes again below: stale
+        ["write", 3, "c2", 0, null],
+        ["status", null, null, null, 2],
+        ["write", 2, "Read: 1", 1, null], // slot 2 done: 1 of 2 siblings covered -> 0.5
+        ["status", null, null, null, null],
+    ])
+        ins.run(...row);
+    db.close();
+    const b = await boardStats(join(dir, "board.db"));
+    assert.equal(b.statuses, 2);
+    assert.equal(b.sibling_reads, 4);
+    assert.equal(b.agents, 3);
+    assert.equal(b.sibling_read_coverage, 0.75); // slot 3 never done: excluded
+    assert.equal(b.agents_full_coverage, 1);
+    assert.equal(b.read_lines_present, 2); // slot 3's final value "c2" has no Read: line
+    assert.equal((await boardStats(join(dir, "missing.db"))).sibling_read_coverage, null);
     rmSync(dir, { recursive: true, force: true });
 });
