@@ -310,14 +310,14 @@ footer p { margin: 0; color: var(--muted); }
       <h2 id="real-h">Watch a real run.</h2>
       <p class="lede">Three agents chain a calculation through the board: x writes, y waits on x, z waits on y, and everyone checks everyone's slot. Replayed at 4x from the run's own event log.</p>
       <figure class="shot">
-        <img src="hero.gif" width="1200" height="1000" alt="The Flockboard viewer replaying run r_xgnwzs. The plan slot fills first, then slots x, y and z go from waiting to written to COOKED while the timeline marks each write, read and wait. It ends on: MEGA COOKED. 4/4 slots. 0 clobbered. 8 reads. 2 waits.">
-        <figcaption><strong>A real 3-agent run</strong> (<code>r_xgnwzs</code>), recorded from the flockboard database, not staged. It predates who-read-whom tracking, so the timeline shows reads without arrows.</figcaption>
+        <img src="hero.gif" width="1600" height="1000" alt="The Flockboard viewer replaying run r_6yzquj: four reviewer agents (security, performance, tests, api-compat) fill their slots in parallel, going from cooking to COOKED, while the timeline shows the orchestrator waiting on each one." loading="lazy">
+        <figcaption><strong>A real 4-agent PR review</strong> (<code>r_6yzquj</code>) on a demo repo with 10 planted issues: security, performance, tests and API compatibility reviewed in parallel on one board, and all 10 issues found. Recorded from the flockboard database, replayed at 4&times;, not staged.</figcaption>
       </figure>
       <div class="cta">
-        <a class="btn primary" href="replays/r_xgnwzs.html">Open the real replay</a>
+        <a class="btn primary" href="replays/r_6yzquj.html">Open the real replay</a>
         <a class="btn ghost" href="#top">Install it</a>
       </div>
-      <p class="fine">The replay is one self-contained HTML file made with <code>flockboard view --export r_xgnwzs</code>. Scrub it, pause it, read every slot.</p>
+      <p class="fine">The replay is one self-contained HTML file made with <code>flockboard view --export r_6yzquj</code>. Scrub it, pause it, read every slot.</p>
     </div>
   </section>
 
