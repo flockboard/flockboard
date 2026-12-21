@@ -8,12 +8,28 @@ import { SqliteStore } from "../src/sqlite-store.js";
 import { MemoryStore, type Store } from "../src/store.js";
 
 const dir = mkdtempSync(join(tmpdir(), "flockboard-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const opened: SqliteStore[] = [];
+function open(file: string): SqliteStore {
+    const s = new SqliteStore(file);
+    opened.push(s);
+    return s;
+}
+afterAll(() => {
+    // Windows can't delete open database files.
+    for (const s of opened) {
+        try {
+            s.close();
+        } catch {
+            // already closed by the test
+        }
+    }
+    rmSync(dir, { recursive: true, force: true });
+});
 
 const DAY = 24 * 3_600_000;
 const stores: [string, () => Store][] = [
     ["MemoryStore", () => new MemoryStore()],
-    ["SqliteStore", () => new SqliteStore(join(dir, `${Math.random()}`, "board.db"))],
+    ["SqliteStore", () => open(join(dir, `${Math.random()}`, "board.db"))],
 ];
 
 function setup(make: () => Store): { b: board.Board; runId: string; tokens: string[] } {
@@ -149,7 +165,7 @@ describe("SqliteStore migration", () => {
             kind TEXT NOT NULL, slot INTEGER, size INTEGER);
             INSERT INTO events (run_id, ts, kind, slot, size) VALUES ('r_old', 1, 'write', 1, 3);`);
         old.close();
-        const store = new SqliteStore(file);
+        const store = open(file);
         store.logEvent({ runId: "r_old", ts: 2, kind: "write", slot: 1, size: 3, value: "new", done: true, bySlot: null });
         store.logEvent({ runId: "r_old", ts: 3, kind: "read", slot: 1, size: 3, value: null, done: null, bySlot: 2 });
         expect(store.events("r_old").map((e) => [e.value, e.done, e.bySlot])).toEqual([
@@ -158,7 +174,7 @@ describe("SqliteStore migration", () => {
             [null, null, 2],
         ]);
         store.close();
-        new SqliteStore(file).close(); // reopening does not migrate twice
+        open(file).close(); // reopening does not migrate twice
         const cols = new DatabaseSync(file).prepare("PRAGMA table_info(events)").all() as { name: string }[];
         expect(cols.map((c) => c.name)).toEqual(expect.arrayContaining(["value", "done", "by_slot"]));
     });
@@ -167,8 +183,8 @@ describe("SqliteStore migration", () => {
 describe("SqliteStore across instances", () => {
     it("two stores on one file see each other's writes", async () => {
         const file = join(dir, "shared", "board.db");
-        const a = { store: new SqliteStore(file), ttlMs: DAY };
-        const b = { store: new SqliteStore(file), ttlMs: DAY };
+        const a = { store: open(file), ttlMs: DAY };
+        const b = { store: open(file), ttlMs: DAY };
         const data = board.start(a, "shared", ["x"]).data as { run_id: string; slots: { token: string }[] };
         setTimeout(() => board.write(a, data.run_id, 1, "12", data.slots[1].token), 300);
         const r = await board.wait(b, data.run_id, 1, "written", 5);
