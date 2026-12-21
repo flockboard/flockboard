@@ -1,7 +1,7 @@
 {
   "name": "flockboard",
   "displayName": "Flockboard",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Shared slots so parallel subagents can see each other. One slot per agent, anyone can read, nobody clobbers.",
   "author": {
     "name": "Flockboard contributors",

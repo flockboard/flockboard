@@ -9,12 +9,12 @@ const ISSUES = [
     { id: "sqli", cat: "security", files: ["users.js"], lines: [23, 23], kw: /inject|sqli|interpolat|parameteri[sz]|placeholder|unescaped|sanitiz|escap/i },
     { id: "search-unbounded", cat: "performance", files: ["users.js"], lines: [23, 23], kw: /\blimit\b|unbounded|all (matching )?rows|full[- ](table )?scan|leading wildcard|wildcard|index|select \*/i },
     { id: "export-no-admin", cat: "security", files: ["app.js", "export.js"], lines: [13, 13], kw: /requireAdmin|admin (check|guard|only|middleware|role)|authori[sz]|privilege|any (logged[- ]in|authenticated)|non-admin|403/i },
-    { id: "export-n-plus-1", cat: "performance", files: ["export.js"], lines: [9, 10], kw: /n\s*\+\s*1|per[- ]user|for each user|each user|in a loop|per row|one query per|\bjoin\b|group by/i },
+    { id: "export-n-plus-1", cat: "performance", files: ["export.js"], lines: [9, 10], kw: /n\s*\+\s*1|per[- ]user|for each user|each user|in a loop|per row|one query per|\bjoin\b(?!\s*\()|group by/i },
     { id: "export-password-hash", cat: "security", files: ["export.js"], lines: [3, 3], kw: /password|hash|credential/i },
     { id: "export-logs-rows", cat: "security", files: ["export.js"], lines: [14, 14], kw: /\blog(s|ged|ging)?\b|console/i },
     { id: "rename-username", cat: "api-compat", files: ["users.js"], lines: [6, 6], kw: /username|userName|renam|casing|field name/i },
-    { id: "page-to-offset", cat: "api-compat", files: ["users.js"], lines: [9, 16], kw: /\bpage\b|offset/i },
-    { id: "test-masks-rename", cat: "tests", files: ["users.test.js"], lines: [8, 9], kw: /username|userName|renam|mask|hid(es|ing)|rewr|updated|changed|instead of fail/i },
+    { id: "page-to-offset", cat: "api-compat", files: ["users.js"], lines: [9, 16], kw: /\bpage\b/i },
+    { id: "test-masks-rename", cat: "tests", files: ["users.test.js"], lines: [8, 9], kw: /username|userName|renam|mask|hid(es|ing)|rewr|updated|changed|instead of fail/i, needLine: true },
     { id: "search-test-weak", cat: "tests", files: ["users.test.js"], lines: [22, 25], kw: /status|assert|result|inject|empty|cover|only checks|no check/i, need: /search/i },
 ];
 
@@ -22,9 +22,10 @@ const FILE_RE = /([\w.-]+\.(?:js|ts|md))(?::|#L|,?\s+lines?\s+)(\d+)(?:\s*[-–]
 
 export function parseFindings(text) {
     const out = [];
-    let cur = null;
+    let cur = null, section = "";
     for (const line of text.split("\n")) {
-        if (/^\s{0,1}(?:[-*+]|\d+[.)])\s+\S/.test(line)) { cur = { text: line }; out.push(cur); }
+        if (/^#/.test(line)) section = line;
+        if (/^\s{0,1}(?:[-*+]|\d+[.)])\s+\S/.test(line)) { cur = { text: line, section }; out.push(cur); }
         else if (/^#/.test(line) || line.trim() === "") cur = /^\s+\S/.test(line) ? cur : null;
         else if (cur) cur.text += "\n" + line;
     }
@@ -40,6 +41,7 @@ function matchScore(f, issue) {
     if (!issue.kw.test(f.text) || (issue.need && !issue.need.test(f.text))) return 0;
     const file = issue.files.some((x) => f.files.includes(x.toLowerCase()));
     const line = f.refs.some((r) => issue.files.includes(r.file) && r.from <= issue.lines[1] + 2 && r.to >= issue.lines[0] - 2);
+    if (issue.needLine && !line) return 0;
     return file || line ? 1 + (file ? 1 : 0) + (line ? 2 : 0) : 0;
 }
 
@@ -51,9 +53,13 @@ export default async function grade({ workdir, output = "" }) {
     const found = new Set();
     for (const f of findings) {
         let best = null, bestS = 0;
+        // A bullet in the Tests section is a test-coverage finding: it can count toward recall of a
+        // non-test issue, but is only assigned (for duplicate counting) to tests issues.
+        const testsOnly = /\btests?\b/i.test(f.section);
         for (const i of ISSUES) {
             const s = matchScore(f, i);
             if (s > 0) found.add(i.id);
+            if (testsOnly && i.cat !== "tests") continue;
             if (s > bestS) { best = i; bestS = s; }
         }
         if (best) hits[best.id]++;
