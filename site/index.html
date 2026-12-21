@@ -6,6 +6,19 @@
 <title>Flockboard: shared slots for parallel AI agents</title>
 <meta name="description" content="Your subagents can't see each other. Flockboard lets them. One slot per agent, anyone can read, nobody clobbers. MCP server + skill.">
 <meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Flockboard">
+<meta property="og:title" content="Flockboard: SWARM IT. MEGA COOK IT. NOBODY WAITS.">
+<meta property="og:description" content="Your subagents can't see each other. Flockboard lets them. One slot per agent, anyone can read, nobody clobbers.">
+<meta property="og:url" content="https://flockboard.github.io/flockboard/">
+<meta property="og:image" content="https://flockboard.github.io/flockboard/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="flockboard. Swarm it. Mega cook it. Nobody waits.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Flockboard: SWARM IT. MEGA COOK IT. NOBODY WAITS.">
+<meta name="twitter:description" content="Your subagents can't see each other. Flockboard lets them. One slot per agent, anyone can read, nobody clobbers.">
+<meta name="twitter:image" content="https://flockboard.github.io/flockboard/og.png">
 <style>
 :root {
   --bg: #f3ede2;
@@ -217,6 +230,12 @@ nav.top ul a:hover { text-decoration: underline; text-decoration-thickness: 2px;
 }
 .fine { font-size: .875rem; color: var(--muted); margin: 1rem 0 0; }
 
+/* real run */
+.shot { margin: 0; }
+.shot img { display: block; width: 100%; height: auto; background: var(--code-bg); border: 2px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.shot figcaption { font-size: .9375rem; color: var(--muted); margin-top: 1rem; }
+.shot figcaption strong { color: var(--ink); }
+
 /* not */
 .not { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
 .not li { padding: 1.25rem 1.4rem; border: 2px dashed var(--line); border-radius: 10px; }
@@ -238,6 +257,7 @@ footer p { margin: 0; color: var(--muted); }
       flockboard
     </a>
     <ul>
+      <li><a href="#real">Real run</a></li>
       <li><a href="#how">How it works</a></li>
       <li><a href="#tools">Tools</a></li>
       <li><a href="#not">When not to</a></li>
@@ -271,7 +291,9 @@ footer p { margin: 0; color: var(--muted); }
 <span class="c"># 2. unleash it</span>
 <span class="p">&gt;</span> /plugin install flockboard@flockboard
 <span class="c"># 3. say the words</span>
-<span class="p">&gt;</span> /flock onboard me to this repo</code></pre>
+<span class="p">&gt;</span> /flock &lt;task&gt;
+<span class="c"># 4. watch them cook (any terminal)</span>
+<span class="p">$</span> npx flockboard view</code></pre>
           </div>
           <div class="mcp-note">Any other MCP client (Node &ge; 22.5):
 <pre><code>{ "mcpServers": { "flockboard": {
@@ -279,6 +301,23 @@ footer p { margin: 0; color: var(--muted); }
           </div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section id="real" aria-labelledby="real-h">
+    <div class="wrap">
+      <span class="kicker">Not a mock-up</span>
+      <h2 id="real-h">Watch a real run.</h2>
+      <p class="lede">Three agents chain a calculation through the board: x writes, y waits on x, z waits on y, and everyone checks everyone's slot. Replayed at 4x from the run's own event log.</p>
+      <figure class="shot">
+        <img src="hero.gif" width="1200" height="1000" alt="The Flockboard viewer replaying run r_xgnwzs. The plan slot fills first, then slots x, y and z go from waiting to written to COOKED while the timeline marks each write, read and wait. It ends on: MEGA COOKED. 4/4 slots. 0 clobbered. 8 reads. 2 waits.">
+        <figcaption><strong>A real 3-agent run</strong> (<code>r_xgnwzs</code>), recorded from the flockboard database, not staged. It predates who-read-whom tracking, so the timeline shows reads without arrows.</figcaption>
+      </figure>
+      <div class="cta">
+        <a class="btn primary" href="replays/r_xgnwzs.html">Open the real replay</a>
+        <a class="btn ghost" href="#top">Install it</a>
+      </div>
+      <p class="fine">The replay is one self-contained HTML file made with <code>flockboard view --export r_xgnwzs</code>. Scrub it, pause it, read every slot.</p>
     </div>
   </section>
 
@@ -390,7 +429,7 @@ footer p { margin: 0; color: var(--muted); }
           <div class="board-foot"><span>MEGA COOKED. 4/4 slots. 0 clobbered.</span></div>
         </div>
       </div>
-      <p class="fine">The live viewer (<code>npx flockboard view</code>) is on the roadmap. This animation is a mock-up.</p>
+      <p class="fine">This animation is an illustration. For the real thing, see <a href="#real">the real run</a> or run <code>npx flockboard view</code> to watch yours live.</p>
     </div>
   </section>
 

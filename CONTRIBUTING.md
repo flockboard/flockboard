@@ -24,7 +24,7 @@ npm test
 
 ## Changing a tool
 
-[`docs/CONTRACT.md`](docs/CONTRACT.md) is the source of truth for tool names, inputs, outputs, errors and config. Change it first, in the same PR as the code, then update the skill (`plugin/skills/flock/SKILL.md`), `prompts/AGENTS.md` and the README if they mention what changed.
+[`docs/CONTRACT.md`](docs/CONTRACT.md) is the source of truth for tool names, inputs, outputs, errors and config. Change it first, in the same PR as the code, then update the skill (`plugin/skills/flock-protocol/SKILL.md`), `prompts/AGENTS.md` and the README if they mention what changed.
 
 Tool responses are read by models: keep them plain and precise. Save the jokes for the README and the viewer.
 

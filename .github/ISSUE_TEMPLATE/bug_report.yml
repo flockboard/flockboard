@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in Flockboard is broken or behaves differently from docs/CONTRACT.md.
+labels: [bug]
+body:
+  - type: dropdown
+    id: client
+    attributes:
+      label: Client
+      description: Which agent client were you running Flockboard with?
+      options:
+        - Claude Code
+        - Cursor
+        - Codex
+        - Gemini CLI
+        - Other (say which below)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: macOS 15.2 / Ubuntu 24.04 / Windows 11
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node version
+      description: Output of `node -v` (Flockboard needs >= 22.5).
+      placeholder: v22.12.0
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Flockboard version
+      description: Version of the `flockboard` npm package or Claude Code plugin you ran (`npm ls -g flockboard`, or the version in `plugin/.claude-plugin/plugin.json`).
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. Include tool error text verbatim.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Run export or board_status output
+      description: |
+        If you can, attach a run export (`flockboard view --export <run_id>`, which writes an HTML replay file) or paste the `board_status` output for the run.
+        Write tokens are never included in exports or status output, but check the slot contents for anything private before posting.
+      render: text
+    validations:
+      required: false

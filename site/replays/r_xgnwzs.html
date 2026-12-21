@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Flockboard viewer</title>
+<style>
+:root {
+  --bg: #f3ede2; --bg-grid: rgba(23,19,15,.06); --card: #fffaf1; --ink: #17130f; --muted: #5c5247;
+  --line: #17130f; --hot: #e8400c; --hot-ink: #fff7ef; --cobalt: #2347e0; --done: #157a43; --done-ink: #fff;
+  --bad: #c0182a; --code-bg: #17130f; --code-ink: #f3ede2; --lane: rgba(23,19,15,.04); --flash: #ffd9c2;
+  --shadow: 4px 4px 0 var(--line);
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #120f0c; --bg-grid: rgba(243,237,226,.05); --card: #1d1915; --ink: #f3ece0; --muted: #b3a797;
+    --line: #f3ece0; --hot: #ff6b3d; --hot-ink: #1a0d05; --cobalt: #8ea4ff; --done: #45d98a; --done-ink: #06200f;
+    --bad: #ff5d6c; --code-bg: #000; --code-ink: #f3ece0; --lane: rgba(243,237,226,.04); --flash: #5a2410;
+  }
+}
+:root[data-mode=stream] {
+  --bg: #120f0c; --bg-grid: rgba(243,237,226,.05); --card: #1d1915; --ink: #f3ece0; --muted: #b3a797;
+  --line: #f3ece0; --hot: #ff6b3d; --hot-ink: #1a0d05; --cobalt: #8ea4ff; --done: #45d98a; --done-ink: #06200f;
+  --bad: #ff5d6c; --code-bg: #000; --code-ink: #f3ece0; --lane: rgba(243,237,226,.04); --flash: #5a2410;
+  color-scheme: dark; font-size: 20px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; color: var(--ink); background-color: var(--bg);
+  background-image: linear-gradient(var(--bg-grid) 1px, transparent 1px), linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+  background-size: 32px 32px; font: 400 .9375rem/1.5 var(--sans);
+}
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--bg); padding: .5rem 1rem; z-index: 10; }
+.skip:focus { left: 8px; }
+code, pre { font-family: var(--mono); }
+.top { display: flex; align-items: center; gap: .75rem; padding: .9rem 1rem; border-bottom: 2px solid var(--line); background: var(--bg); }
+.logo { display: flex; align-items: center; gap: .5rem; font: 900 1.125rem/1 var(--sans); letter-spacing: -.04em; text-decoration: none; }
+.logo svg { width: 26px; height: 26px; }
+.tag { font: 700 .6875rem/1 var(--mono); text-transform: uppercase; letter-spacing: .12em; color: var(--hot); }
+#banner { position: fixed; right: 1rem; bottom: 1rem; z-index: 20; background: var(--bad); color: #fff; font: 700 .8125rem/1.2 var(--mono); padding: .55rem .8rem; border: 2px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); }
+.layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); min-height: calc(100vh - 60px); }
+nav.runs { border-right: 2px solid var(--line); padding: 1rem .75rem; min-width: 0; }
+nav.runs h2, .section-h { font: 700 .75rem/1 var(--mono); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 0 0 .75rem; }
+nav.runs ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+nav.runs a { display: block; text-decoration: none; padding: .6rem .7rem; border: 2px solid transparent; border-radius: 8px; }
+nav.runs a:hover { border-color: var(--line); }
+nav.runs a[aria-current] { background: var(--card); border-color: var(--line); box-shadow: var(--shadow); }
+.r-obj { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 700; font-size: .875rem; line-height: 1.3; }
+.r-meta { display: flex; gap: .5rem; align-items: center; font: 500 .75rem/1.4 var(--mono); color: var(--muted); margin-top: .3rem; }
+.r-meta .ok { color: var(--done); font-weight: 700; }
+main { padding: 1.25rem clamp(1rem, 3vw, 2rem) 3rem; min-width: 0; }
+.run-head h1 { font-size: clamp(1.375rem, 3vw, 2rem); font-weight: 900; letter-spacing: -.03em; line-height: 1.1; margin: 0 0 .35rem; overflow-wrap: anywhere; }
+.run-meta { font: 500 .8125rem/1.4 var(--mono); color: var(--muted); margin: 0; }
+.stats { font: 800 1rem/1.35 var(--mono); margin: .6rem 0 0; }
+.stats.cooked { color: var(--done); }
+.stats.cooking { color: var(--hot); }
+/* replay bar */
+.replay { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 1rem 0; padding: .6rem .75rem; background: var(--card); border: 2px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.replay input[type=range] { flex: 1 1 12rem; min-width: 8rem; accent-color: var(--hot); }
+.btn { font: 800 .8125rem/1 var(--sans); padding: .5rem .7rem; border: 2px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; }
+.btn:hover { background: var(--bg); }
+.btn[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.btn.live { background: var(--bg); }
+.btn.live[aria-pressed=true] { background: var(--hot); color: var(--hot-ink); }
+.btn.live[aria-pressed=true]::before { content: "● "; }
+.speeds { display: flex; gap: .25rem; }
+.speeds .btn { padding: .5rem .45rem; }
+#clock { font: 600 .8125rem/1 var(--mono); color: var(--muted); min-width: 9.5rem; text-align: right; }
+/* board */
+.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: .8rem .9rem; min-width: 0; }
+.card.plan { grid-column: 1 / -1; background: var(--code-bg); color: var(--code-ink); }
+.card.plan .meta, .card.plan .num { color: #a89c8c; }
+.card header { display: flex; align-items: center; gap: .5rem; }
+.num { font: 700 .8125rem/1 var(--mono); color: var(--muted); }
+.card h3 { margin: 0; font-size: 1.0625rem; font-weight: 800; letter-spacing: -.01em; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.card.plan h3::after { content: "the plan"; margin-left: .5rem; font: 700 .6875rem/1 var(--mono); text-transform: uppercase; letter-spacing: .12em; color: var(--hot); }
+.pill { font: 800 .75rem/1 var(--mono); letter-spacing: .04em; padding: .3rem .5rem; border-radius: 4px; white-space: nowrap; display: inline-flex; align-items: center; gap: .35rem; }
+.pill.empty { color: var(--muted); border: 1px dashed var(--muted); }
+.pill.working { background: var(--hot); color: var(--hot-ink); }
+.pill.working::before { content: ""; width: 7px; height: 9px; border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%; background: #ffd36b; animation: flame .9s ease-in-out infinite alternate; }
+.pill.done { background: var(--done); color: var(--done-ink); }
+.pill.written { border: 1px solid currentColor; }
+@keyframes flame { from { transform: scale(.8) translateY(1px); opacity: .7; } to { transform: scale(1.15) translateY(-1px); opacity: 1; } }
+.meta { display: flex; gap: .75rem; font: 500 .75rem/1.4 var(--mono); color: var(--muted); margin: .4rem 0 .5rem; }
+.val { margin: 0; font-size: .8125rem; line-height: 1.5; max-height: 9em; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.card.open .val { max-height: 60vh; overflow: auto; }
+.val.dim { color: var(--muted); font-style: italic; }
+.more { margin-top: .4rem; font: 700 .75rem/1 var(--mono); background: none; border: 0; padding: .25rem 0; color: inherit; text-decoration: underline; cursor: pointer; }
+.card.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: var(--flash); } }
+/* timeline */
+.tl-wrap { margin-top: 2rem; }
+.legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font: 500 .75rem/1 var(--mono); color: var(--muted); margin-bottom: .5rem; }
+.legend svg { width: 18px; height: 12px; vertical-align: -2px; margin-right: .3rem; }
+.tl { overflow-x: auto; background: var(--card); border: 2px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.tl svg { display: block; font: 500 11px var(--mono); }
+.tl text { fill: var(--muted); }
+.tl .lname { fill: var(--ink); font-weight: 700; }
+.tl [data-tip] { cursor: default; }
+.tl [data-tip]:focus { outline: none; }
+.tl [data-tip]:focus-visible { stroke: var(--cobalt); stroke-width: 3; }
+#tip { position: fixed; z-index: 30; pointer-events: none; background: var(--ink); color: var(--bg); font: 600 .75rem/1.35 var(--mono); padding: .4rem .55rem; border-radius: 5px; max-width: 18rem; }
+/* empty */
+section.empty { max-width: 36rem; margin: 10vh auto; text-align: center; }
+section.empty h1 { font-size: clamp(2rem, 6vw, 3.25rem); font-weight: 900; text-transform: uppercase; letter-spacing: -.04em; line-height: .95; margin: 0 0 1rem; }
+section.empty pre { text-align: left; background: var(--code-bg); color: var(--code-ink); border: 2px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 1rem; overflow-x: auto; font-size: .875rem; }
+@media (max-width: 52rem) {
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  nav.runs { border-right: 0; border-bottom: 2px solid var(--line); padding-bottom: .75rem; }
+  nav.runs ul { display: flex; overflow-x: auto; padding-bottom: .5rem; }
+  nav.runs li { flex: 0 0 14rem; }
+  #clock { min-width: 0; text-align: left; }
+  .board { grid-template-columns: 1fr; }
+}
+/* who-read-whom arrows */
+.board-wrap { position: relative; }
+#fly { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 3; }
+#fly path { fill: none; stroke: var(--cobalt); stroke-width: 3; stroke-linecap: round; stroke-dasharray: var(--len); stroke-dashoffset: var(--len); animation: fly 1.3s ease-out forwards; }
+#fly .head { fill: var(--cobalt); stroke: none; opacity: 0; animation: head 1.3s ease-out forwards; }
+@keyframes fly { 45% { stroke-dashoffset: 0; opacity: 1; } 75% { stroke-dashoffset: 0; opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes head { 40% { opacity: 0; } 50%, 75% { opacity: 1; } to { opacity: 0; } }
+.tl .arr { fill: none; stroke-width: 1.5; }
+.tl .arr.read { stroke: var(--ink); stroke-opacity: .5; }
+.tl .arr.wake { stroke: var(--cobalt); stroke-width: 2; }
+.tl .hit { fill: none; stroke: transparent; stroke-width: 10; }
+/* modes: static export and stream (OBS) */
+.made { display: none; text-align: center; font: 600 .8125rem/1.4 var(--mono); color: var(--muted); padding: 0 1rem 2rem; }
+.made a { color: var(--hot); font-weight: 800; }
+:root[data-mode=static] .made { display: block; }
+:root[data-mode=static] nav.runs, :root[data-mode=stream] nav.runs, :root[data-mode=static] #live, :root[data-mode=stream] .replay { display: none; }
+:root[data-mode=static] .layout, :root[data-mode=stream] .layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+:root[data-mode=static] main { max-width: 84rem; margin: 0 auto; width: 100%; }
+:root[data-mode=stream] body { background-image: none; }
+:root[data-mode=stream] .top { position: fixed; right: 1.25rem; bottom: 1rem; z-index: 6; border: 0; padding: .5rem .75rem; border-radius: 8px; background: var(--bg); opacity: .9; }
+:root[data-mode=stream] main { padding: 1.5rem 2rem 4rem; }
+:root[data-mode=stream] .run-head h1 { font-size: 2.4rem; }
+:root[data-mode=stream] .stats { font-size: 1.5rem; margin-bottom: 1.25rem; }
+:root[data-mode=stream] .tl svg { font-size: 15px; }
+:root[data-mode=stream] .val { max-height: 7.5em; }
+@media (prefers-reduced-motion: reduce) {
+  #fly { display: none; }
+  .pill.working::before, .card.flash { animation: none; }
+  .card.flash { outline: 3px solid var(--hot); }
+}
+</style>
+<script id="flockboard-data" type="application/json">{"id":"r_xgnwzs","objective":"Compute x=12, y=x^2+5, z=digit sum of y; each agent reads the others' slots.","created_at":1797857888440,"now":1797859819904,"slots":[{"slot":0,"name":"plan","status":"done","size":268,"value":"Plan (one wave; board_wait carries the chain):\n1 x: set x=12. Ignore y,z. Before finishing, read slots 2,3.\n2 y: y=x^2+5, needs slot 1 (wait until done). Ignore z. Read slots 1,3.\n3 z: digit sum of y, needs slot 2 (wait until done). Read slots 1,2 and verify y from x.","updated_at":1797857891710},{"slot":1,"name":"x","status":"done","size":112,"value":"x = 12; saw slot2: status starting (y, working, no value yet), slot3: status starting (z, working, no value yet)","updated_at":1797857918422},{"slot":2,"name":"y","status":"done","size":187,"value":"y = 12^2 + 5 = 144 + 5 = 149 (x from slot 1: \"x = 12\", done). saw slot3: status working, plan only, no value yet (z: starting, will use y=149 for digit sum). Slot 1 was done at read time.","updated_at":1797857923331},{"slot":3,"name":"z","status":"done","size":212,"value":"z = digits of 149 summed = 14 (y from slot 2; check vs x from slot 1: ok). Details: slot 1 x = 12 (done). Slot 2 y = 12^2 + 5 = 149 (done), which matches x^2+5 = 149. Digit sum: 1 + 4 + 9 = 14. No mismatch found.","updated_at":1797857928188}],"events":[{"id":1,"ts":1797857888445,"kind":"start","slot":null,"size":null,"value":null,"done":null,"by_slot":null},{"id":2,"ts":1797857891710,"kind":"write","slot":0,"size":268,"value":null,"done":null,"by_slot":null},{"id":3,"ts":1797857913730,"kind":"write","slot":2,"size":133,"value":null,"done":null,"by_slot":null},{"id":4,"ts":1797857913920,"kind":"write","slot":1,"size":100,"value":null,"done":null,"by_slot":null},{"id":5,"ts":1797857913938,"kind":"write","slot":3,"size":115,"value":null,"done":null,"by_slot":null},{"id":6,"ts":1797857915757,"kind":"wait","slot":1,"size":null,"value":null,"done":null,"by_slot":null},{"id":7,"ts":1797857916049,"kind":"wait","slot":2,"size":null,"value":null,"done":null,"by_slot":null},{"id":8,"ts":1797857916154,"kind":"read","slot":2,"size":133,"value":null,"done":null,"by_slot":null},{"id":9,"ts":1797857916189,"kind":"read","slot":3,"size":115,"value":null,"done":null,"by_slot":null},{"id":10,"ts":1797857918422,"kind":"write","slot":1,"size":112,"value":null,"done":null,"by_slot":null},{"id":11,"ts":1797857920980,"kind":"read","slot":1,"size":112,"value":null,"done":null,"by_slot":null},{"id":12,"ts":1797857921015,"kind":"read","slot":3,"size":115,"value":null,"done":null,"by_slot":null},{"id":13,"ts":1797857923331,"kind":"write","slot":2,"size":187,"value":null,"done":null,"by_slot":null},{"id":14,"ts":1797857923391,"kind":"read","slot":1,"size":112,"value":null,"done":null,"by_slot":null},{"id":15,"ts":1797857925813,"kind":"read","slot":1,"size":112,"value":null,"done":null,"by_slot":null},{"id":16,"ts":1797857925844,"kind":"read","slot":2,"size":187,"value":null,"done":null,"by_slot":null},{"id":17,"ts":1797857928188,"kind":"write","slot":3,"size":212,"value":null,"done":null,"by_slot":null},{"id":18,"ts":1797857932162,"kind":"read","slot":3,"size":212,"value":null,"done":null,"by_slot":null}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to board</a>
+<header class="top">
+  <a class="logo" href="#" aria-label="Flockboard, newest run">
+    <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="6" fill="currentColor"/><rect x="6" y="6" width="7" height="7" rx="1.5" style="fill:var(--hot)"/><rect x="15" y="6" width="7" height="7" rx="1.5" fill="none" style="stroke:var(--bg)" stroke-width="1.6"/><rect x="6" y="15" width="7" height="7" rx="1.5" fill="none" style="stroke:var(--bg)" stroke-width="1.6"/><rect x="15" y="15" width="7" height="7" rx="1.5" fill="none" style="stroke:var(--bg)" stroke-width="1.6"/></svg>
+    flockboard
+  </a>
+  <span class="tag">live viewer</span>
+</header>
+<div id="banner" role="status" hidden>server unreachable, retrying…</div>
+<div class="layout">
+  <nav class="runs" aria-label="Runs"><h2>runs</h2><ul id="runs"></ul></nav>
+  <main id="main" tabindex="-1">
+    <section id="empty" class="empty" hidden>
+      <h1>no flock yet. go yell at your agent.</h1>
+      <p>Start a run from Claude Code and it shows up here on its own:</p>
+      <pre>/flock "onboard me to this repo. full send."</pre>
+      <p class="run-meta">Any MCP client works: have it call <code>board_start</code>.</p>
+    </section>
+    <section id="missing" class="empty" hidden>
+      <h1>run not found.</h1>
+      <p>It may have expired (runs are pruned after the TTL). <a href="#">Jump to the newest run.</a></p>
+    </section>
+    <section id="run" hidden>
+      <div class="run-head">
+        <h1 id="objective"></h1>
+        <p class="run-meta" id="meta"></p>
+        <p class="stats" id="stats" aria-live="polite"></p>
+      </div>
+      <div class="replay" role="group" aria-label="Replay">
+        <button class="btn" id="play" type="button">▶ play</button>
+        <input id="scrub" type="range" min="0" max="1" value="1" aria-label="Replay position">
+        <span id="clock"></span>
+        <div class="speeds" role="group" aria-label="Replay speed">
+          <button class="btn" type="button" data-speed="1" aria-pressed="true">1x</button>
+          <button class="btn" type="button" data-speed="4" aria-pressed="false">4x</button>
+          <button class="btn" type="button" data-speed="16" aria-pressed="false">16x</button>
+        </div>
+        <button class="btn live" id="live" type="button" aria-pressed="true">LIVE</button>
+      </div>
+      <h2 class="section-h">board</h2>
+      <div class="board-wrap" id="boardwrap"><div class="board" id="board"></div><svg id="fly" aria-hidden="true"></svg></div>
+      <div class="tl-wrap">
+        <h2 class="section-h">timeline</h2>
+        <div class="legend" aria-hidden="true">
+          <span><svg viewBox="0 0 18 12"><rect x="7" y="0" width="4" height="12" style="fill:var(--hot)"/><rect x="13" y="0" width="4" height="12" style="fill:var(--done)"/></svg>write, done write</span>
+          <span><svg viewBox="0 0 18 12"><path d="M3 1C14 1 14 11 5 11" fill="none" stroke-width="1.5" style="stroke:var(--ink)"/></svg>read (reader → slot)</span>
+          <span><svg viewBox="0 0 18 12"><rect x="0" y="3" width="18" height="6" rx="2" style="fill:var(--cobalt)"/></svg>wait (on the waiter's lane) → wake</span>
+          <span><svg viewBox="0 0 18 12"><rect x="1" y="3" width="16" height="6" rx="2" fill="none" stroke-dasharray="3 2" style="stroke:var(--bad)"/></svg>wait → timeout</span>
+          <span><svg viewBox="0 0 18 12"><path d="M5 2l8 8M13 2l-8 8" stroke-width="2" style="stroke:var(--bad)"/></svg>rejected write</span>
+        </div>
+        <div class="tl" id="tl"><svg id="tlsvg" role="group" aria-label="Event timeline, one lane per slot"><defs><marker id="ah-read" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--ink)" fill-opacity=".7"/></marker><marker id="ah-wake" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--cobalt)"/></marker></defs><g id="tlg"></g><line id="cursor" y1="0" stroke-width="2" style="stroke:var(--ink)" visibility="hidden"/></svg></div>
+      </div>
+    </section>
+  </main>
+</div>
+<footer class="made">made with flockboard · <a href="https://github.com/flockboard/flockboard">github.com/flockboard/flockboard</a></footer>
+<div id="tip" role="tooltip" hidden></div>
+<template id="card-t">
+  <article class="card"><header><span class="num"></span><h3></h3><span class="pill"></span></header>
+  <div class="meta"><span class="size"></span><span class="age"></span></div>
+  <pre class="val"></pre><button class="more" type="button" aria-expanded="false" hidden>expand</button></article>
+</template>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const DATA = document.getElementById("flockboard-data");
+const STATIC = !!DATA, STREAM = !STATIC && new URLSearchParams(location.search).get("stream") === "1";
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const S = { runs: null, id: null, run: null, missing: false, mode: "live", t: 0, playing: false, speed: 1, skew: 0 };
+const TL = STREAM ? { L: 150, R: 24, LANE: 46, TOP: 34 } : { L: 104, R: 16, LANE: 30, TOP: 26 };
+let cards = {}, tlKey = "", tick = 0;
+const busy = {};
+
+const now = () => Date.now() + S.skew;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const secs = (ms) => (ms / 1000).toFixed(1) + "s";
+function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return s + "s ago";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return Math.floor(s / 86400) + "d ago";
+}
+function rel(ms) {
+  const s = Math.max(0, ms) / 1000;
+  return s < 60 ? "+" + s.toFixed(1) + "s" : "+" + Math.floor(s / 60) + "m" + String(Math.floor(s % 60)).padStart(2, "0") + "s";
+}
+const lastTs = (run) => (run.events.length ? run.events[run.events.length - 1].ts : run.created_at);
+const span = (run) => Math.max(lastTs(run) - run.created_at, 1);
+const active = (run) => now() - lastTs(run) < 600000;
+const chars = (n) => (n == null ? "" : n.toLocaleString() + " chars");
+// a by_slot that names a real lane other than the slot itself, else null (fall back to the plain rendering)
+const reader = (run, e) => (e.by_slot != null && e.by_slot !== e.slot && run.slots[e.by_slot] ? e.by_slot : null);
+
+// Fetch JSON once at a time per key; toggles the unreachable banner.
+async function get(key, url) {
+  if (busy[key]) return null;
+  busy[key] = true;
+  try {
+    const r = await fetch(url, { cache: "no-store" });
+    $("#banner").hidden = true;
+    if (r.status === 404) return { missing: true };
+    if (!r.ok) throw new Error(String(r.status));
+    return { data: await r.json() };
+  } catch {
+    $("#banner").hidden = false;
+    return null;
+  } finally {
+    busy[key] = false;
+  }
+}
+
+async function loadList() {
+  const res = await get("list", "/api/runs");
+  if (!res || !res.data) return;
+  S.runs = res.data;
+  const newest = (S.runs[0] && S.runs[0].id) || null;
+  const want = STREAM ? newest : location.hash.slice(1) || newest; // stream always follows the newest run
+  if (want !== S.id) return select(want);
+  const meta = S.runs.find((r) => r.id === S.id);
+  if (S.run && meta && meta.last_ts > lastTs(S.run)) loadRun(); // activity resumed on an idle run
+  render();
+}
+
+// Full fetch for a new run, then only events after the last one we have.
+async function loadRun() {
+  const id = S.id, prev = S.run && S.run.id === id ? S.run : null;
+  const after = prev && prev.events.length ? prev.events[prev.events.length - 1].id : null;
+  const res = id && (await get("run", "/api/runs/" + encodeURIComponent(id) + (after != null ? "?after=" + after : "")));
+  if (!res || id !== S.id) return;
+  S.missing = !!res.missing;
+  const data = res.data || null;
+  let fresh = [];
+  if (data && prev) {
+    fresh = data.events.filter((e) => after == null || e.id > after); // also safe if the server ignores ?after
+    data.events = prev.events.concat(fresh);
+  }
+  S.run = data;
+  if (data) S.skew = data.now - Date.now();
+  render();
+  if (S.mode === "live") fly(fresh);
+}
+
+function select(id) {
+  S.id = id; S.run = null; S.missing = false; S.mode = "live"; S.playing = false;
+  cards = {}; tlKey = "";
+  $("#board").textContent = "";
+  render();
+  if (id) loadRun();
+}
+
+// Slot view at the current position: live slots, or reconstructed from write events in replay.
+function slotsNow(run) {
+  if (S.mode === "live" || S.t >= span(run)) {
+    return run.slots.map((s) => ({ ...s, key: s.updated_at, at: s.updated_at, live: true }));
+  }
+  const T = run.created_at + S.t;
+  return run.slots.map((s) => {
+    let w = null;
+    for (const e of run.events) {
+      if (e.ts > T) break;
+      if (e.kind === "write" && e.slot === s.slot) w = e;
+    }
+    const status = !w ? "empty" : w.done == null ? "written" : w.done ? "done" : "working"; // done is null on old runs
+    return { slot: s.slot, name: s.name, status, size: w && w.size, value: w && w.value,
+      unrecorded: !!w && w.value === null, key: w ? w.id : null, at: w && w.ts, live: false };
+  });
+}
+
+const PILL = { empty: "waiting on it", working: "cooking", done: "COOKED", written: "written" };
+
+function renderCard(run, s) {
+  let c = cards[s.slot];
+  if (!c) {
+    const el = $("#card-t").content.firstElementChild.cloneNode(true);
+    if (s.slot === 0) el.classList.add("plan");
+    el.querySelector(".num").textContent = s.slot;
+    el.querySelector("h3").textContent = s.name;
+    const more = el.querySelector(".more");
+    more.onclick = () => {
+      const open = el.classList.toggle("open");
+      more.setAttribute("aria-expanded", open);
+      more.textContent = open ? "collapse" : "expand";
+    };
+    $("#board").append(el);
+    c = cards[s.slot] = { el, key: undefined };
+  }
+  const el = c.el, pill = el.querySelector(".pill");
+  pill.className = "pill " + s.status;
+  pill.textContent = PILL[s.status];
+  el.querySelector(".size").textContent = chars(s.size);
+  el.querySelector(".age").textContent = !s.at ? "" : s.live && !STATIC ? "updated " + ago(now() - s.at) : "written at " + rel(s.at - run.created_at);
+  if (c.key === s.key) return;
+  if (c.key !== undefined && (S.mode === "live" || S.playing)) { // flash on new data or playback, not on manual seeks
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+  c.key = s.key;
+  const val = el.querySelector(".val");
+  const dim = s.unrecorded || s.value == null;
+  val.textContent = s.unrecorded ? "(value not recorded)" : dim ? "nothing yet. nobody's waiting, keep going." : s.value;
+  val.classList.toggle("dim", dim);
+  el.querySelector(".more").hidden = !el.classList.contains("open") && val.scrollHeight <= val.clientHeight + 2;
+}
+
+function statsLine(run, slots) {
+  const T = S.mode === "live" ? Infinity : run.created_at + S.t;
+  const ev = run.events.filter((e) => e.ts <= T);
+  const n = (k) => ev.filter((e) => e.kind === k).length;
+  const waits = n("wait");
+  const max = Math.max(0, ...ev.filter((e) => e.kind === "wake" || e.kind === "timeout").map((e) => e.size || 0));
+  const tail = `0 clobbered${n("reject") ? ` (${n("reject")} blocked)` : ""}. ${n("read")} reads. ${waits} wait${waits === 1 ? "" : "s"}${max ? ` (max ${secs(max)})` : ""}.`;
+  const total = slots.length;
+  if (slots.some((s) => s.status === "written")) return ["", `replay. ${slots.filter((s) => s.status !== "empty").length}/${total} slots written. ${tail}`];
+  const done = slots.filter((s) => s.status === "done").length;
+  return done === total ? ["cooked", `MEGA COOKED. ${total}/${total} slots. ${tail}`] : ["cooking", `cooking… ${done}/${total} slots. ${tail}`];
+}
+
+function renderList() {
+  const ul = $("#runs");
+  const html = (S.runs || []).map((r) => {
+    const all = r.done_count === r.slot_count;
+    return `<li><a href="#${esc(r.id)}"${r.id === S.id ? ' aria-current="true"' : ""}>
+      <span class="r-obj">${esc(r.objective.length > 120 ? r.objective.slice(0, 117) + "…" : r.objective)}</span>
+      <span class="r-meta"><span class="${all ? "ok" : ""}">${r.done_count}/${r.slot_count} cooked</span><span>${ago(Date.now() + S.skew - r.created_at)}</span></span></a></li>`;
+  }).join("");
+  if (ul.innerHTML !== html) ul.innerHTML = html;
+}
+
+function setText(sel, text) { const el = $(sel); if (el.textContent !== text) el.textContent = text; }
+
+function render() {
+  renderList();
+  const noRuns = S.runs && S.runs.length === 0;
+  $("#empty").hidden = !noRuns;
+  $("#missing").hidden = !S.missing;
+  $("#run").hidden = noRuns || S.missing || !S.run;
+  const run = S.run;
+  if (!run || $("#run").hidden) return;
+  setText("#objective", run.objective);
+  setText("#meta", STATIC ? `${run.id} · ${new Date(run.created_at).toLocaleString()} · ${rel(span(run)).slice(1)} of agents cooking`
+    : `${run.id} · started ${ago(now() - run.created_at)} · last activity ${ago(now() - lastTs(run))}`);
+  const slots = slotsNow(run);
+  for (const s of slots) renderCard(run, s);
+  const [cls, line] = statsLine(run, slots);
+  $("#stats").className = "stats " + cls;
+  setText("#stats", line);
+  // replay controls
+  const sp = span(run), t = S.mode === "live" ? sp : Math.min(S.t, sp), scrub = $("#scrub");
+  scrub.max = sp; scrub.step = Math.max(1, Math.round(sp / 200)); scrub.value = t;
+  scrub.setAttribute("aria-valuetext", `${rel(t)} of ${rel(sp)}`);
+  setText("#clock", `${rel(t)} / ${rel(sp)}`);
+  setText("#play", S.playing ? "❚❚ pause" : "▶ play");
+  $("#live").setAttribute("aria-pressed", S.mode === "live");
+  renderTimeline(run, t);
+}
+
+function renderTimeline(run, t) {
+  const box = $("#tl"), svg = $("#tlsvg"), { L, R, LANE, TOP } = TL;
+  const W = Math.max(box.clientWidth - 4, 320);
+  const H = TOP + run.slots.length * LANE + 6, t0 = run.created_at;
+  const end = lastTs(run) + Math.max(1000, span(run) * 0.03);
+  const x = (ts) => L + ((ts - t0) / (end - t0)) * (W - L - R);
+  const cur = $("#cursor");
+  cur.setAttribute("visibility", S.mode === "live" ? "hidden" : "visible");
+  cur.setAttribute("x1", x(t0 + t)); cur.setAttribute("x2", x(t0 + t)); cur.setAttribute("y2", H);
+  const key = `${W}|${run.events.length}|${run.id}`;
+  if (key === tlKey) return;
+  tlKey = key;
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const mid = (slot) => TOP + slot * LANE + LANE / 2;
+  const name = (slot) => (run.slots[slot] ? `slot ${slot} ${run.slots[slot].name}` : `slot ${slot}`);
+  const mark = (tip, body) => `<g tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${body}</g>`;
+  // curved arrow at time xs from lane a (the reader) to lane b (the slot it read)
+  const arrow = (xs, a, b, cls) => {
+    const y1 = mid(a), y2 = mid(b), bend = 8 + Math.abs(y2 - y1) * 0.22;
+    const d = `M${xs} ${y1}C${xs + bend} ${y1} ${xs + bend} ${y2} ${xs + 2} ${y2}`;
+    return `<circle cx="${xs}" cy="${y1}" r="2.5" style="fill:var(--${cls === "wake" ? "cobalt" : "ink"})"/><path class="hit" d="${d}"/><path class="arr ${cls}" d="${d}" marker-end="url(#ah-${cls})"/>`;
+  };
+  const out = [];
+  run.slots.forEach((s, i) => {
+    out.push(`<rect x="0" y="${TOP + i * LANE}" width="${W}" height="${LANE}" style="fill:${i % 2 ? "transparent" : "var(--lane)"}"/>`,
+      `<text class="lname" x="10" y="${mid(i) + 4}">${i} ${esc(s.name)}</text>`);
+  });
+  const sp = end - t0, step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200].find((s) => sp / (s * 1000) <= Math.min(8, (W - L - R) / 64)) || 14400;
+  for (let s = 0; s * 1000 <= sp; s += step) {
+    const xs = x(t0 + s * 1000);
+    out.push(`<line x1="${xs}" x2="${xs}" y1="${TOP - 4}" y2="${H}" style="stroke:var(--bg-grid)"/>`, `<text x="${xs}" y="${TOP - 12}" text-anchor="middle">${rel(s * 1000)}</text>`);
+  }
+  // waits: match each wake/timeout to an open wait on the same slot and by_slot whose start best fits ts - size
+  const open = [], bars = [];
+  for (const e of run.events) {
+    if (e.kind === "wait") open.push(e);
+    if (e.kind !== "wake" && e.kind !== "timeout") continue;
+    let best = -1, d = Infinity;
+    open.forEach((w, i) => {
+      const dd = Math.abs(w.ts - (e.ts - (e.size || 0)));
+      if (w.slot === e.slot && (w.by_slot ?? null) === (e.by_slot ?? null) && dd < d) { d = dd; best = i; }
+    });
+    if (best >= 0) bars.push([open.splice(best, 1)[0], e]);
+  }
+  for (const w of open) bars.push([w, null]);
+  for (const [w, e] of bars) {
+    if (!run.slots[w.slot]) continue;
+    const by = reader(run, w), x1 = x(w.ts), x2 = Math.max(x(e ? e.ts : end), x1 + 3), y = mid(by ?? w.slot) - 5;
+    const who = by == null ? `wait on ${name(w.slot)}` : `${name(by)} waited on ${name(w.slot)}`;
+    const tip = !e ? `${who} at ${rel(w.ts - t0)}: waiting… chat, it's loading`
+      : `${who} at ${rel(w.ts - t0)}, ${e.kind} after ${secs(e.size || e.ts - w.ts)}`;
+    const style = e && e.kind === "timeout" ? "fill:none;stroke:var(--bad);stroke-dasharray:4 3;stroke-width:1.5" : `fill:var(--cobalt);opacity:${e ? .55 : .3}`;
+    const wake = e && e.kind === "wake" && by != null ? arrow(x(e.ts), by, w.slot, "wake") : "";
+    out.push(mark(tip, `<rect x="${x1}" y="${y}" width="${x2 - x1}" height="10" rx="3" style="${style}"/>${wake}`));
+  }
+  for (const e of run.events) {
+    const xs = x(e.ts), at = rel(e.ts - t0);
+    if (e.kind === "start") out.push(`<line x1="${xs}" x2="${xs}" y1="${TOP}" y2="${H}" stroke-dasharray="2 3" style="stroke:var(--muted)"/>`);
+    if (e.slot == null || !run.slots[e.slot]) continue;
+    const y = mid(e.slot), by = e.kind === "read" ? reader(run, e) : null;
+    if (e.kind === "write") out.push(mark(`write ${name(e.slot)} at ${at}, ${chars(e.size)}${e.done ? ", done" : ""}`, `<rect x="${xs - 2}" y="${y - 11}" width="4" height="22" rx="1" style="fill:var(--${e.done ? "done" : "hot"})"/>`));
+    if (e.kind === "read" && by != null) out.push(mark(`${name(by)} read ${name(e.slot)} at ${at}`, arrow(xs, by, e.slot, "read")));
+    else if (e.kind === "read") out.push(mark(`read ${name(e.slot)} at ${at}`, `<rect x="${xs - 1}" y="${y + 4}" width="2" height="9" style="fill:var(--muted)"/>`));
+    if (e.kind === "reject") out.push(mark(`reject at ${at}: nice try. slot ${e.slot} isn't yours.`, `<path d="M${xs - 5} ${y - 5}l10 10M${xs + 5} ${y - 5}l-10 10" stroke-width="2.5" style="stroke:var(--bad)"/><rect x="${xs - 7}" y="${y - 7}" width="14" height="14" fill="transparent"/>`));
+  }
+  const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.tip;
+  $("#tlg").innerHTML = out.join("");
+  if (focused) { const el = [...document.querySelectorAll("#tlg [data-tip]")].find((g) => g.dataset.tip === focused); if (el) el.focus(); }
+}
+
+// Board: briefly draw an arrow from the reader's card to the card it read (CSS hides it under reduced motion).
+function fly(events) {
+  if (CALM || !S.run) return;
+  const hits = events.filter((e) => (e.kind === "read" || e.kind === "wake") && reader(S.run, e) != null).slice(-4);
+  const box = $("#boardwrap").getBoundingClientRect();
+  for (const e of hits) {
+    const a = cards[e.by_slot], b = cards[e.slot];
+    if (!a || !b) continue;
+    const ra = a.el.getBoundingClientRect(), rb = b.el.getBoundingClientRect();
+    const ax = ra.left + ra.width / 2 - box.left, bx = rb.left + rb.width / 2 - box.left, dy = rb.top - ra.top;
+    let x1 = ax, y1, x2, y2, cx, cy;
+    if (Math.abs(dy) < 20) { // same row: arc over the card tops instead of through the text
+      y1 = y2 = ra.top - box.top; x2 = bx; cx = (x1 + x2) / 2; cy = y1 - Math.min(Math.abs(x2 - x1) * 0.25, 90);
+    } else { // other row (e.g. the plan): from inside the reader's card into the near edge of the target, bowed
+      const up = dy < 0;
+      x2 = Math.min(Math.max(ax, rb.left - box.left + 40), rb.right - box.left - 40);
+      y1 = up ? ra.top - box.top + 24 : ra.bottom - box.top - 24;
+      y2 = up ? rb.bottom - box.top - 24 : rb.top - box.top + 24;
+      cx = (x1 + x2) / 2 + 32; cy = (y1 + y2) / 2;
+    }
+    const deg = (Math.atan2(y2 - cy, x2 - cx) * 180) / Math.PI;
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.innerHTML = `<path d="M${x1} ${y1}Q${cx} ${cy} ${x2} ${y2}"/><path class="head" d="M2 0L-11 -7V7z" transform="translate(${x2} ${y2}) rotate(${deg})"/>`;
+    $("#fly").append(g);
+    g.firstChild.style.setProperty("--len", g.firstChild.getTotalLength());
+    setTimeout(() => g.remove(), 1400);
+  }
+}
+
+// tooltip on hover and keyboard focus
+function showTip(ev) {
+  const g = ev.target.closest && ev.target.closest("[data-tip]"), tip = $("#tip");
+  if (!g) { tip.hidden = true; return; }
+  tip.textContent = g.dataset.tip; tip.hidden = false;
+  const r = g.getBoundingClientRect();
+  tip.style.left = Math.min(r.left, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = (r.top > 50 ? r.top - tip.offsetHeight - 6 : r.bottom + 6) + "px";
+}
+const tl = $("#tl");
+tl.addEventListener("mouseover", showTip); tl.addEventListener("focusin", showTip);
+tl.addEventListener("mouseleave", () => ($("#tip").hidden = true)); tl.addEventListener("focusout", () => ($("#tip").hidden = true));
+$("#tlsvg").addEventListener("click", (ev) => { // click the timeline to seek
+  if (!S.run || STREAM) return;
+  const W = $("#tlsvg").width.baseVal.value, sp = span(S.run), end = sp + Math.max(1000, sp * 0.03);
+  const ms = ((ev.offsetX - TL.L) / (W - TL.L - TL.R)) * end;
+  if (ms < 0) return;
+  S.mode = "replay"; S.t = Math.min(ms, sp); render();
+});
+
+// replay
+let lastFrame = 0;
+function frame(ts) {
+  if (!S.playing || !S.run) return;
+  const from = S.t, t0 = S.run.created_at;
+  S.t = Math.min(S.t + (lastFrame ? ts - lastFrame : 0) * S.speed, span(S.run));
+  lastFrame = ts;
+  if (S.t >= span(S.run)) S.playing = false;
+  render();
+  fly(S.run.events.filter((e) => e.ts > t0 + from && e.ts <= t0 + S.t));
+  if (S.playing) requestAnimationFrame(frame);
+}
+function play() {
+  if (S.mode === "live" || S.t >= span(S.run)) S.t = 0;
+  S.mode = "replay"; S.playing = true; lastFrame = 0;
+  requestAnimationFrame(frame);
+}
+function setSpeed(v) {
+  S.speed = v;
+  document.querySelectorAll("[data-speed]").forEach((o) => o.setAttribute("aria-pressed", +o.dataset.speed === v));
+}
+$("#play").onclick = () => {
+  if (!S.run) return;
+  if (S.playing) { S.playing = false; return render(); }
+  play();
+};
+$("#scrub").oninput = (e) => { S.mode = "replay"; S.playing = false; S.t = +e.target.value; render(); };
+$("#live").onclick = () => { S.mode = "live"; S.playing = false; render(); };
+document.querySelectorAll("[data-speed]").forEach((b) => (b.onclick = () => setSpeed(+b.dataset.speed)));
+addEventListener("resize", () => S.run && render());
+
+if (STATIC) {
+  // exported replay file: no network, start at 0 and autoplay at 4x (or show the end state under reduced motion)
+  document.documentElement.dataset.mode = "static";
+  setText(".tag", "replay");
+  $(".logo").href = "https://github.com/flockboard/flockboard";
+  try { S.run = JSON.parse(DATA.textContent); } catch { S.missing = true; }
+  if (S.run) {
+    S.id = S.run.id; S.skew = S.run.now - Date.now(); S.mode = "replay";
+    document.title = `${S.run.objective.slice(0, 60)} · flockboard replay`;
+    setSpeed(4);
+    if (CALM) S.t = span(S.run);
+    else setTimeout(play, 600); // hold the first frame a beat
+  }
+  render();
+} else {
+  if (STREAM) { document.documentElement.dataset.mode = "stream"; setText(".tag", "watch the agents cook"); }
+  else addEventListener("hashchange", () => select(location.hash.slice(1) || (S.runs && S.runs[0] && S.runs[0].id) || null));
+  // polling: list every 5s (2s in stream), the selected run every 1s while it had activity in the last 10 minutes
+  loadList();
+  setInterval(() => {
+    tick++;
+    if (tick % (STREAM ? 2 : 5) === 0) loadList();
+    if (S.id && !S.missing && (!S.run || active(S.run))) loadRun();
+    else render(); // keep ages fresh
+  }, 1000);
+}
+</script>
+</body>
+</html>
