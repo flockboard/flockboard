@@ -1,9 +1,10 @@
 # Publishes `flockboard` to npm and creates a GitHub release when a `v*` tag is pushed.
 #
-# BEFORE THE FIRST TAGGED RELEASE: add an npm automation token as the repository secret
-# NPM_TOKEN (Settings > Secrets and variables > Actions), or configure npm trusted
-# publishing for this repo/workflow on npmjs.com (then NPM_TOKEN can be dropped).
+# Uses npm trusted publishing (OIDC): no npm token is stored anywhere.
+# One-time setup on npmjs.com: package flockboard > Settings > Trusted publishing >
+# GitHub Actions, organization "flockboard", repository "flockboard", workflow "release.yml".
 # The tag must match packages/server/package.json "version" (e.g. v0.1.0).
+# If that version is already on npm, the publish step is skipped and only the GitHub release is made.
 name: Release
 
 on:
@@ -18,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub release
-      id-token: write # npm provenance
+      id-token: write # npm trusted publishing (OIDC) + provenance
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -33,9 +34,15 @@ jobs:
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != package version v$v"; exit 1; }
       - run: npm run build
       - run: npm test
-      - run: npm publish -w flockboard --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish to npm (skipped if this version is already published)
+        run: |
+          npm install -g npm@latest # trusted publishing needs npm >= 11.5.1
+          v=$(node -p 'require("./packages/server/package.json").version')
+          if npm view "flockboard@$v" version >/dev/null 2>&1; then
+            echo "flockboard@$v is already on npm, skipping publish"
+          else
+            npm publish -w flockboard --access public
+          fi
       - name: Create GitHub release
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
         env:
