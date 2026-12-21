@@ -1,0 +1,4 @@
+site/** linguist-documentation
+docs/** linguist-documentation
+bench/tasks/** linguist-vendored
+scripts/og-card.html linguist-documentation
