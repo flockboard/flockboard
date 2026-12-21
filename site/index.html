@@ -310,14 +310,14 @@ footer p { margin: 0; color: var(--muted); }
       <h2 id="real-h">Watch a real run.</h2>
       <p class="lede">Three agents chain a calculation through the board: x writes, y waits on x, z waits on y, and everyone checks everyone's slot. Replayed at 4x from the run's own event log.</p>
       <figure class="shot">
-        <img src="hero.gif" width="1600" height="1000" alt="The Flockboard viewer replaying run r_6yzquj: four reviewer agents (security, performance, tests, api-compat) fill their slots in parallel, going from cooking to COOKED, while the timeline shows the orchestrator waiting on each one." loading="lazy">
-        <figcaption><strong>A real 4-agent PR review</strong> (<code>r_6yzquj</code>) on a demo repo with 10 planted issues: security, performance, tests and API compatibility reviewed in parallel on one board, and all 10 issues found. Recorded from the flockboard database, replayed at 4&times;, not staged.</figcaption>
+        <img src="hero.gif" width="1600" height="1000" alt="The Flockboard viewer replaying run r_3xse1g: four reviewer agents (security, performance, tests, api-compat) fill their slots in parallel, going from cooking to COOKED, while curved arrows on the timeline show each reviewer reading the others' slots before finishing." loading="lazy">
+        <figcaption><strong>A real 4-agent PR review</strong> (<code>r_3xse1g</code>) on a demo repo with 10 planted issues: four reviewers in parallel on one board, reading each other's slots before their final write, and all 10 issues found. Recorded from the flockboard database, replayed at 4&times;, not staged.</figcaption>
       </figure>
       <div class="cta">
-        <a class="btn primary" href="replays/r_6yzquj.html">Open the real replay</a>
+        <a class="btn primary" href="replays/r_3xse1g.html">Open the real replay</a>
         <a class="btn ghost" href="#top">Install it</a>
       </div>
-      <p class="fine">The replay is one self-contained HTML file made with <code>flockboard view --export r_6yzquj</code>. Scrub it, pause it, read every slot.</p>
+      <p class="fine">The replay is one self-contained HTML file made with <code>flockboard view --export r_3xse1g</code>. Scrub it, pause it, read every slot.</p>
     </div>
   </section>
 

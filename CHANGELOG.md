@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
+### Added
+- Sibling nudge: `board_write` responses name sibling slots with news the writer has not read (and `unread_siblings` in structured output), so agents in any client are pushed to read each other before finishing.
+- `board_status` accepts `by_slot` and is logged as a `status` event; the viewer shows status checks.
+- Protocol (skill + AGENTS.md, plugin 0.2.0): `board_status` is not reading; a required final `board_read` of every sibling, removal of covered findings, and a closing `Read:` line; owners for overlapping ground.
+
+### Changed
+- Hero demo is a real 4-agent PR review (`r_3xse1g`).
+
 ## [0.1.1] - 2026-12-21
 
 ### Changed

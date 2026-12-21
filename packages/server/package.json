@@ -1,6 +1,6 @@
 {
   "name": "flockboard",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Shared slots and a coordination protocol for parallel AI agents, as an MCP server.",
   "keywords": [
     "mcp",

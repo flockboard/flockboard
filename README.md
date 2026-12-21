@@ -14,8 +14,8 @@
   <a href="https://modelcontextprotocol.io"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-8ea4ff"></a>
 </p>
 
-<img src="docs/assets/hero.gif" alt="The Flockboard viewer replaying a real 4-agent PR review: security, performance, tests and api-compat reviewers fill their slots in parallel while the timeline shows the orchestrator waiting on each" width="820"><br>
-<sub>A real run: 4 AI reviewers on a demo PR with 10 planted issues. All 10 found. <a href="https://flockboard.github.io/flockboard/replays/r_6yzquj.html">Open the interactive replay</a></sub>
+<img src="docs/assets/hero.gif" alt="The Flockboard viewer replaying a real 4-agent PR review: security, performance, tests and api-compat reviewers fill their slots in parallel while curved arrows show them reading each other's slots" width="820"><br>
+<sub>A real run: 4 AI reviewers on a demo PR with 10 planted issues. They read each other's notes; all 10 found. <a href="https://flockboard.github.io/flockboard/replays/r_3xse1g.html">Open the interactive replay</a></sub>
 
 <p>
   <a href="#quick-start">Install</a> ·

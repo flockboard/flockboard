@@ -4,7 +4,7 @@
 
 Your subagents can't see each other. Flockboard lets them.
 
-![The Flockboard viewer replaying a real 4-agent PR review: security, performance, tests and api-compat reviewers fill their slots in parallel while the timeline shows the orchestrator waiting on each](https://raw.githubusercontent.com/flockboard/flockboard/main/docs/assets/hero.gif)
+![The Flockboard viewer replaying a real 4-agent PR review: security, performance, tests and api-compat reviewers fill their slots in parallel while curved arrows show them reading each other's slots](https://raw.githubusercontent.com/flockboard/flockboard/main/docs/assets/hero.gif)
 
 An MCP server plus a short protocol for parallel AI agents. Every agent gets **one slot it alone writes**, any agent can **read any slot** mid-run, and an empty slot is a normal "not yet", not an error. Works in Claude Code, Cursor, Codex, Gemini CLI, VS Code and any other MCP client. Requires Node >= 22.5.
 
