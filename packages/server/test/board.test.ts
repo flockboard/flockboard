@@ -23,7 +23,10 @@ afterAll(() => {
             // already closed by the test
         }
     }
-    rmSync(dir, { recursive: true, force: true });
+    // ponytail: Windows sometimes keeps SQLite files locked after close; a leftover temp dir is harmless.
+    try {
+        rmSync(dir, { recursive: true, force: true });
+    } catch {}
 });
 
 const DAY = 24 * 3_600_000;

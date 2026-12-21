@@ -8,7 +8,11 @@ import { SqliteStore } from "../src/sqlite-store.js";
 import { createViewServer, exportRun, runDetail } from "../src/view.js";
 
 const dir = mkdtempSync(join(tmpdir(), "flockboard-view-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => {
+    try {
+        rmSync(dir, { recursive: true, force: true });
+    } catch {} // Windows may keep SQLite files locked; a leftover temp dir is harmless.
+});
 
 it("serves runs and run detail without tokens", async () => {
     const store = new SqliteStore(join(dir, "board.db"));
