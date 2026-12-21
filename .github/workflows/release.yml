@@ -41,7 +41,7 @@ jobs:
           if npm view "flockboard@$v" version >/dev/null 2>&1; then
             echo "flockboard@$v is already on npm, skipping publish"
           else
-            npm publish -w flockboard --access public
+            npm publish -w flockboard --access public --loglevel verbose
           fi
       - name: Create GitHub release
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
