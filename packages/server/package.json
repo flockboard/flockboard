@@ -1,6 +1,6 @@
 {
   "name": "flockboard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared slots and a coordination protocol for parallel AI agents, as an MCP server.",
   "keywords": [
     "mcp",
@@ -10,7 +10,7 @@
     "agents",
     "coordination"
   ],
-  "homepage": "https://github.com/flockboard/flockboard#readme",
+  "homepage": "https://flockboard.github.io/flockboard/",
   "bugs": {
     "url": "https://github.com/flockboard/flockboard/issues"
   },
