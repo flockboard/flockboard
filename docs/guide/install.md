@@ -151,7 +151,10 @@ Then add [`prompts/AGENTS.md`](../../prompts/AGENTS.md) wherever your client rea
 Run `npx -y flockboard` in a terminal. It should sit silently waiting for input on stdin (that's correct; press Ctrl+C). If it errors instead, the error tells you why. Most often it's the Node version.
 
 **`node:sqlite` or "unsupported engine" errors.**
-Your client may launch a different, older Node than your terminal (common with nvm, Volta or GUI apps on macOS). Check `which node` and `node --version`, then either upgrade the default Node or set `command` to the absolute path of `npx` from a Node >= 22.5 install.
+Your client may launch a different, older Node than your terminal (common with nvm, Volta or GUI apps on macOS). Check `which node` and `node --version`, then either upgrade the default Node or set `command` to the absolute path of `npx` from a Node >= 22.5 install. (On Node 22.5–22.12, where SQLite is behind a flag, Flockboard 0.2.1+ adds the flag itself.)
+
+**`npx` fails with E401, E404 or a company registry URL.**
+Your npm points at a private registry that doesn't mirror `flockboard`. Add the public one to `args`: `["-y", "--registry=https://registry.npmjs.org", "flockboard"]`.
 
 **Windows: `npx` not found or the server fails to spawn.**
 Some clients can't launch `npx` directly on native Windows. Wrap it:

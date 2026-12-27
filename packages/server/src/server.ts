@@ -1,8 +1,12 @@
+import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import * as board from "./board.js";
 import type { Store } from "./store.js";
+
+// package.json sits one level up from both src/ and dist/
+const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
 
 function reply(r: board.Result): CallToolResult {
     return { content: [{ type: "text", text: r.text }], structuredContent: r.data, isError: r.isError };
@@ -18,7 +22,7 @@ const bySlot = z
 
 export function createServer(store: Store, ttlHours = 24): McpServer {
     const b: board.Board = { store, ttlMs: ttlHours * 3_600_000 };
-    const server = new McpServer({ name: "flockboard", version: "0.1.0" });
+    const server = new McpServer({ name: "flockboard", version });
 
     server.registerTool(
         "board_start",
