@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-27
+
+### Fixed
+- The server failed to start on Node 22.5–22.12 (`No such built-in module: node:sqlite`), where SQLite needs `--experimental-sqlite`. It now relaunches itself with the flag, so every Node >= 22.5 works as documented.
+- The server reported version `0.1.0` to MCP clients; it now reports the package version.
+
+### Docs
+- Install troubleshooting covers npm pointing at a private registry.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added
