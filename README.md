@@ -339,6 +339,7 @@ More answers: [docs/guide/faq.md](docs/guide/faq.md).
 | [Configuration](docs/guide/configuration.md) | Env vars, flags, data location, expiry |
 | [FAQ](docs/guide/faq.md) | The longer answers |
 | [Tool contract](docs/CONTRACT.md) | The spec: every input, output and error |
+| [Architecture](docs/architecture.md) | Entry-point trace, runtime components, data flow and repository map |
 
 ## Roadmap
 
